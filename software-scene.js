@@ -20,6 +20,7 @@ function createSoftwareScene(){
   const tone=(c)=>[0,1,2].map(i=>parseInt(c.slice(1+i*2,3+i*2),16)/255);
   let surface,lastStatic='';
   const atlas=new Image();atlas.onload=()=>{lastStatic=''};atlas.src=$('scene3d').dataset.shops;
+  const loftAtlas=new Image();loftAtlas.onload=()=>{lastStatic=''};loftAtlas.src=$('scene3d').dataset.loft;
   const portrait=new Image();let restingFace;
   portrait.onload=()=>{
     restingFace=document.createElement('canvas');restingFace.width=portrait.width;restingFace.height=portrait.height;
@@ -58,7 +59,7 @@ function createSoftwareScene(){
         for(let k=0;k<rows.length;k+=20){
           const trans=(x,y,z)=>project(rows[k+3]+rows[k]*x+rows[k+4]*y+rows[k+8]*z,rows[k+7]+rows[k+1]*x+rows[k+5]*y+rows[k+9]*z,rows[k+11]+rows[k+2]*x+rows[k+6]*y+rows[k+10]*z);
           const pts=shape.points.map(p=>trans(...p)),c=[rows[k+12],rows[k+13],rows[k+14]];
-          shape.faces.forEach((face,i)=>polygon(face.map(j=>pts[j]),c,.51+.08*(i%5)+Math.min(.8,rows[k+15]),name==='box'&&i===0&&rows[k+16]===8?rows[k+17]:-1));
+          shape.faces.forEach((face,i)=>polygon(face.map(j=>pts[j]),c,.51+.08*(i%5)+Math.min(.8,rows[k+15]),name==='box'&&i===0&&rows[k+16]===8?rows[k+17]:name==='box'&&rows[k+16]===9&&(i===0||i===4)?4+rows[k+17]:-1));
           if(rows[k+16]===6){
             for(let row=1;row<12;row++)for(let col=1;col<6;col++){
               if((row*7+col*3+k)%5>2)continue;
@@ -90,10 +91,11 @@ function createSoftwareScene(){
       polys.sort((a,b)=>a[0]-b[0]);
       for(const [,points,fill,tile,uv] of polys){context.fillStyle=fill;context.beginPath();context.moveTo(points[0][0],points[0][1]);for(let i=1;i<points.length;i++)context.lineTo(points[i][0],points[i][1]);context.closePath();context.fill();
         if(uv)paintFace(context,points,uv);
-        if(tile>=0&&atlas.naturalWidth){
-          const [a,b,,d]=points,sw=atlas.width/2,sh=atlas.height/2;
+        const sheet=tile>=4?loftAtlas:atlas;
+        if(tile>=0&&sheet.naturalWidth){
+          const [a,b,,d]=points,sw=sheet.width/2,sh=sheet.height/2;
           context.save();context.clip();context.transform(b[0]-a[0],b[1]-a[1],d[0]-a[0],d[1]-a[1],a[0],a[1]);
-          context.globalAlpha=.81;context.drawImage(atlas,(tile%2)*sw,Math.floor(tile/2)*sh,sw,sh,0,0,1,1);context.restore();
+          context.globalAlpha=.81;context.drawImage(sheet,(tile%2)*sw,Math.floor(tile%4/2)*sh,sw,sh,0,0,1,1);context.restore();
         }
       }
     }

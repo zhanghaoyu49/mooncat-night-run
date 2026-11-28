@@ -62,7 +62,7 @@ const NeonCity = (() => {
   precision highp float;in vec3 P;in vec3 N;in vec2 U;flat in vec4 C;flat in vec4 M;
   ${shadowProjection}
   uniform sampler2D shadeDepth;uniform float tick;
-  uniform sampler2D labels;uniform sampler2D materials;uniform sampler2D alleyMats;uniform sampler2D shops;uniform vec4 subject;uniform bool indoors;uniform vec4 lights[6];uniform vec3 accent;uniform vec3 secondary;uniform vec4 camera;
+  uniform sampler2D loftAtlas;uniform sampler2D labels;uniform sampler2D materials;uniform sampler2D alleyMats;uniform sampler2D shops;uniform vec4 subject;uniform bool indoors;uniform vec4 lights[6];uniform vec3 accent;uniform vec3 secondary;uniform vec4 camera;
   out vec4 col;
   float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*4375.5453);}
   float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}
@@ -70,7 +70,19 @@ const NeonCity = (() => {
     vec3 n=normalize(N),v=normalize(vec3(camera.xy-P.xy+vec2(72,-120),610.-P.z));
     float metal=M.x,emit=C.a; vec3 base=C.rgb;
     float grime=noise(P.xy*.31+P.z*.13),grain=h(floor((P.xy+P.z*.52)*3.));
-    if(metal>7.5){
+    if(metal>10.5){
+      float nap=noise(P.xy*5.+P.z*.7);
+      base*=.93+.09*nap;metal=.08;
+    }else if(metal>9.5){
+      vec2 grainUV=abs(n.y)>.6?P.xz:P.xy;
+      float rings=sin(grainUV.y*2.8+2.*noise(vec2(grainUV.x*.05,grainUV.y*.21)));
+      base*=.90+.05*rings+.10*noise(grainUV*vec2(.08,1.6));metal=.17;
+    }else if(metal>8.5){
+      vec2 tile=vec2(mod(M.y,2.),floor(M.y/2.));
+      vec2 st=n.y<-.65?vec2(1.-U.y,U.x):U;
+      base=texture(loftAtlas,(tile+.004+.992*st)*.5).rgb;
+      metal=.08;
+    }else if(metal>7.5){
       vec2 tile=vec2(mod(M.y,2.),floor(M.y/2.));
       vec3 paint=texture(shops,(tile+.003+.994*U)*.5).rgb;
       base=paint*1.13+.016;metal=.24;emit=.21+smoothstep(.38,.76,max(paint.r,max(paint.g,paint.b)))*.21;
@@ -105,7 +117,7 @@ const NeonCity = (() => {
     }
     float edge=pow(1.-max(0.,dot(n,v)),3.);
     vec3 key=normalize(vec3(-.42,-.8,.65));
-    vec3 light=indoors?vec3(.26,.32,.37)+max(0.,dot(n,key))*vec3(.60,.56,.50):
+    vec3 light=indoors?vec3(.43,.395,.35)+max(0.,dot(n,key))*vec3(.62,.57,.48):
       vec3(.20,.25,.27)+max(0.,dot(n,key))*vec3(.44,.41,.36);
     vec3 spec=vec3(0);
     for(int i=0;i<6;i++){
@@ -570,14 +582,14 @@ const NeonCity = (() => {
   }
   function sceneFor(cw,ch){
     const indoors=state==='home',roomH=110,roomW=roomH*cw/ch;
-    const t=indoors?['#edb282','#75ced6']:themes[level];
+    const t=indoors?['#ffd4a1','#b5c8ca']:themes[level];
     const zoom=.79, vw=W*zoom,vh=H*zoom;
     const follow=(p,center,width)=>Math.max(p-width*.33,Math.min(p+width*.33,center));
     const dt=Math.min(.09,Math.max(0,clock-cameraTime));cameraTime=clock;
     const inspecting=indoors&&homeTab==='skin'?1:0;
     portraitBlend+=(inspecting-portraitBlend)*(1-Math.exp(-6*dt));
-    const roomZoom=.82-.32*portraitBlend;
-    const roomCenter=roomW*.558+(houseCat.x-roomW*.72)*.05;
+    const roomZoom=.95-.45*portraitBlend;
+    const roomCenter=roomW*.527+(houseCat.x-roomW*.72)*.025;
     const portraitCenter=houseCat.x-roomW*roomZoom*.21;
     const camera=indoors?[roomCenter+(portraitCenter-roomCenter)*portraitBlend,
       roomH*.57+(houseCat.y-12-roomH*.57)*portraitBlend,roomW*roomZoom,roomH*roomZoom]:
@@ -659,7 +671,7 @@ const NeonCity = (() => {
       img.onload=()=>{if(gl.isContextLost())return;gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,tex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,img);gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)};
       img.src=source;return tex;
     }
-    const materials=loadAtlas(canvas3d.dataset.materials),alley=loadAtlas(canvas3d.dataset.alley),shops=loadAtlas(canvas3d.dataset.shops);
+    const materials=loadAtlas(canvas3d.dataset.materials),alley=loadAtlas(canvas3d.dataset.alley),shops=loadAtlas(canvas3d.dataset.shops),loftAtlas=loadAtlas(canvas3d.dataset.loft);
     const atlas=document.createElement('canvas');atlas.width=128;atlas.height=2048;
     const ink=atlas.getContext('2d');ink.fillStyle='#060908';ink.fillRect(0,0,128,2048);ink.textAlign='center';ink.fillStyle='white';
     themes.flatMap(t=>t.slice(3)).forEach((str,i)=>{
@@ -729,11 +741,11 @@ const NeonCity = (() => {
         const r=closest[0].r;lamps.set([r.x+r.w*.79,r.y-28,-90,-3.8],16);
       }
       if(indoors){
-        lamps.set([roomW*.82,47,-49,2.3],0);lamps.set([roomW*.66,37,-62,-1.65],4);
-        lamps.set([roomW*.2,31,-28,1.1],8);lamps.set([roomW*.94,65,-39,.8],12);
+        lamps.set([roomW*.82,47,-49,1.55],0);lamps.set([roomW*.86,39,-62,-.72],4);
+        lamps.set([roomW*.525-Math.min(76,roomW*.294)/2-8,73,-46,1.5],8);lamps.set([roomW*.52,35,-48,.62],12);
       }
       const subject=indoors?houseCat:player;
-      gl.uniform1i(surface.u.indoors,indoors?1:0);gl.uniform4fv(surface.u.subject,[subject.x,subject.y,subject.z||0,0]);lamps.set([subject.x+7,subject.y-24,20,indoors?.7:.98],20);gl.uniform4fv(surface.u.lights,lamps);
+      bind(7,loftAtlas);gl.uniform1i(surface.u.loftAtlas,7);gl.uniform1i(surface.u.indoors,indoors?1:0);gl.uniform4fv(surface.u.subject,[subject.x,subject.y,subject.z||0,0]);lamps.set([subject.x+7,subject.y-24,20,indoors?.7:.98],20);gl.uniform4fv(surface.u.lights,lamps);
       for(const m of Object.values(meshes))if(m.instances){gl.bindVertexArray(m.vao);gl.drawArraysInstanced(gl.TRIANGLES,0,m.count,m.instances)}
       if(felineVisible)drawCat(camera,indoors,shadowView);
       gl.bindVertexArray(null);gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.disable(gl.DEPTH_TEST);gl.useProgram(post.id);

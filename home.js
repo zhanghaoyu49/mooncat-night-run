@@ -142,7 +142,7 @@ function renderHome(){
   $('homeTabs').innerHTML=Object.entries(homeCategories).map(([id,label])=>'<button data-page="'+id+'" aria-pressed="'+(id===homeTab)+'">'+label+'</button>').join('');
   const content=$('homePanel');
   if(homeTab==='room'){
-    content.innerHTML='<h1>雨巷阁楼</h1><p>守城网络失控后，各地的机器封锁了街道。这间阁楼是小猫的维修站。窗边电台正等待八座街区信标重新上线。</p><p class="homeLead" id="homeObservation">'+(trip?'第 '+(trip.stage+1)+' 站 · '+stages[trip.stage].name+'，远征已暂存。':'窗外是夜市。窗内，有一盏为你留的灯。')+'</p>'+
+    content.innerHTML='<h1>雨巷阁楼</h1><p class="homeLead" id="homeObservation">'+(trip?'第 '+(trip.stage+1)+' 站 · '+stages[trip.stage].name+'，远征已暂存。':'窗外是夜市。窗内，有一盏为你留的灯。')+'</p>'+
       (receipt?'<p class="receipt">上次带回　'+receipt.fish+' 鱼干 · '+receipt.tokens+' 徽片 · '+(receipt.scrap||0)+' 零件'+(receipt.xp?' · '+receipt.xp+' 训练经验':'')+(receipt.points?' · +'+receipt.points+' 训练点':'')+'</p>':'')+
       '<div class="homeActions"><button class="depart" data-action="depart">'+(trip?'继续远征':'出发远征')+'　→</button>'+
       (trip?'<button data-action="retreat">结算本轮</button>':'')+'</div>';
@@ -177,7 +177,7 @@ function renderHome(){
       return '<div class="goodsRow"><button class="ware" data-item="'+item.id+'" '+(active||(!owned&&poor)?'disabled':'')+'><i style="--chip:'+(item.color||'#eeb679')+'"></i><span><b>'+item.name+'</b><small>'+item.desc+'</small></span><em>'+(active?(item.type==='buff'?'已解锁':'使用中'):owned?'换上':price)+'</em></button>'+(preview?'<button class="preview" data-preview="'+item.id+'" aria-label="预览'+item.name+'" aria-pressed="'+(previewGood?.id===item.id)+'">'+(previewGood?.id===item.id?'还原':item.type==='skin'?'试穿':'试摆')+'</button>':'')+'</div>'
     }).join('')+'</div>';
   }
-  homeMessage(homeTab==='training'?'各存档独立训练，升级在下一轮新远征生效。':homeTab==='buff'?'增益在下一次新远征开始时生效。':homeTab==='room'?'远征结算后，可在工坊使用回收零件。':'');
+  homeMessage(homeTab==='training'?'各存档独立训练，升级在下一轮新远征生效。':homeTab==='buff'?'增益在下一次新远征开始时生效。':'');
 }
 function isWeChatEntry(){
   // A preview URL wraps the game URL in its query. WeChat may append tracking parameters.

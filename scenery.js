@@ -52,45 +52,107 @@ function buildScenery({box,ball,part,beam,sign}){
     }
   }
   function loft(w,h){
-    const floor=h*.865,back=-66,wx=w*.63,windowW=w*.62;
-    box(w/2,floor+2,1,w*2,4,177,'#936c50',4,0,0,0,0,0);
-    // Return walls and overhead rafters enclose the loft. The opening is empty
-    // space: the skyline and its lights are visible through the actual frame.
+    const floor=h*.865,back=-69,wx=w*.855,windowW=w*.25;
     const left=wx-windowW/2,right=wx+windowW/2;
-    box(left/2-10,35,back,left+20,130,5,'#946e5c',4,0,0,0,0,1);
-    box((right+w+15)/2,35,back,w+15-right,130,5,'#876653',4,0,0,0,0,1);
-    box(wx,86,back,windowW,33,5,'#795a4e',4,0,0,0,0,1);
-    box(wx,-17,back,windowW,38,5,'#725d50',4,0,0,0,0,1);
-    for(const side of [-1,1])box(side<0?-4:w+4,39,-37,5,114,62,wood,4,0,0,0,0,0);
-    for(let i=0;i<6;i++){
-      const x=left+i*windowW/5;box(x,35,back+3,1.7,70,3.7,'#565c55',.78);
-      beam(x-2,0,back+4,x,2,back+4,.4,'#aaa083');
+    const walnut='#754b34',oak='#a17751',linen='#ddc6a1',sage='#77816a';
+    const timber=(x,y,z,width,height,depth,tint=oak)=>box(x,y,z,width,height,depth,tint,10);
+    const fabric=(x,y,z,width,height,depth,tint,tilt=0)=>part('pad',x,y,z,width,height,depth,tint,11,0,tilt);
+    // Front-facing print and shelf inserts, plus textile surfaces on the bed and floor.
+    const panel=(x,y,z,width,height,depth,tint,tile)=>box(x,y,z,width,height,depth,tint,9,0,0,0,0,tile);
+    timber(w/2,floor+2,1,w*2,4,179,'#a37a54');
+    for(let i=-1;i<=9;i++)box(w/2,floor+.01,-62+i*14,w*1.45,.15,.19,'#5f4534');
+    box(left/2-10,37,back,left+20,125,5,'#c3a484');
+    box((right+w+16)/2,37,back,w+16-right,125,5,'#d5ba98');
+    box(wx,87,back,windowW,38,5,'#bc9c77');
+    box(wx,-8,back,windowW,37,5,'#b99978');
+    timber(w*.40,82,back+3,w*.83,26,2,walnut);
+    for(let j=0;j<18;j++)timber(w*(j*.048),82,back+4.2,.45,25,1,'#997253');
+    for(const side of [-1,1])timber(side<0?-4:w+4,40,-35,5,120,66,walnut);
+    timber(w/2,5,back+4,w+11,4,5,walnut);
+    for(let i=0;i<5;i++)timber(i*w/4,-.6,-32,3.1,5,77,walnut);
+    // Deep window reveal, tied-back linen curtains and a cushioned window seat.
+    for(const edge of [left,right])timber(edge,39,back+3,2,61,6,'#a17d55');
+    timber(wx,38,back+2,1,59,4,'#a88a62');
+    for(const y of [10,39,68])timber(wx,y,back+3,windowW+2,1.3,5.4,'#9c7955');
+    for(let j=0;j<5;j++)timber(wx,13+j*1.8,back+5,windowW,1,2,'#b49670');
+    beam(left-5,9,-59,right+5,9,-59,.52,brass);
+    for(const side of [-1,1])for(let j=0;j<3;j++){
+      const x=(side<0?left:right)+side*(j*1.5-.8);
+      fabric(x,37,-58+j*.45,2.9,54,.95,j%2?'#d0af89':'#ead4af',side*.022);
     }
-    for(const y of [1,22,67])box(wx,y,back+3,windowW+2,1.6,4,'#62675a',.8);
-    box(wx,69,back+5,windowW+5,2.6,10,wood,4,0,0,0,0,0);
-    for(let i=0;i<7;i++)box(i*w/5-9,-1,-35,3.4,6,82,wood,4,0,0,0,0,0);
-    box(w/2,1,back+7,w+12,5,8,wood,4,0,0,0,0,0);
-    // Credenza, ceramic planters, records, stereo and two steel speaker grilles.
-    const cabinetX=w*.49,cabW=w*.31;
-    box(cabinetX,81,-48,cabW,23,14,wood,4,0,0,0,0,0);
-    for(let j=0;j<3;j++){const x=cabinetX+cabW*(j-1)/3;
-      box(x,81,-40.7,cabW*.305,20,.7,'#80583e',4,0,0,0,0,0);box(x,76,-40,4,.65,1,brass)}
-    box(cabinetX,67,-47,14,4.5,7,'#494e4c',.63);box(cabinetX,67,-43,5,1,.6,'#f2b77c',.18,.6);
-    for(const s of [-1,1]){box(cabinetX+s*10,65,-47,4.4,8,6,'#625047',.63);ball(cabinetX+s*10,66,-43.7,3.1,3.1,.6,'#272d2f')}
-    for(let j=0;j<3;j++){
-      const xx=w*.31+j*3.5;part('tube',xx,67,-57,2.3,3.2,2.3,'#a68a70',.48);
+    timber(wx,75,-58,windowW+5,14,16,'#916747');
+    fabric(wx,66.1,-56,windowW+4,3.3,15,sage);
+    for(const [off,tint,angle] of [[-.27,'#b67959',.14],[.12,'#cfb99a',-.09],[.30,'#636e60',-.16]])
+      fabric(wx+windowW*off,61.4,-60,8.8,8.7,4,tint,angle);
+    // A linen-covered daybed at the back leaves the cat's route open in front.
+    const bedX=w*.525,bedW=Math.min(76,w*.294),bedZ=-49;
+    timber(bedX,70,-62,bedW+4,29,3.2,walnut);
+    for(let j=-3;j<=3;j++)timber(bedX+j*bedW/8,70,-60.2,.6,25,.7,'#b58b62');
+    for(const side of [-1,1])timber(bedX+side*(bedW/2-2),floor-3.7,-37,3.1,7.4,4,walnut);
+    timber(bedX,86,bedZ,bedW+2,7,26,walnut);
+    fabric(bedX,79,bedZ,bedW,8.7,26.5,'#c9af8d');
+    fabric(bedX,76.2,-47,bedW-1,7.2,24,'#d1b99b');
+    for(const [offset,tint,angle] of [[-.26,'#777d65',-.10],[.03,'#d9bd92',.05],[.28,'#ac7057',.11]])
+      fabric(bedX+offset*bedW,70.8,-56.2,bedW*.30,9.4,6.8,tint,angle);
+    panel(bedX+bedW*.09,73.15,-45,bedW*.77,.9,16,'#dcc4a1',2);
+    panel(bedX+bedW*.09,77.8,-36.7,bedW*.77,8.6,1.2,'#ddc7a6',2);
+    fabric(bedX-bedW*.28,75.6,-40,bedW*.24,5.1,14,'#a45f4a',-.025);
+    // Original print on paper, inset in a walnut frame.
+    const artX=bedX,artW=Math.min(31,bedW*.50);
+    timber(artX,38,back+4,artW+3.4,34,2,walnut);
+    box(artX,38,back+5.1,artW+1.6,32.2,.5,'#e4cfad');
+    panel(artX,38,back+5.5,artW-1.2,29.8,.4,'#e9d3ac',0);
+    // The small clock and mail shelf occupy the quiet wall beside the bookcase.
+    const clockX=w*.135,clockY=43;
+    for(let i=0;i<12;i++){
+      const angle=i*Math.PI/6,dx=Math.sin(angle),dy=Math.cos(angle);
+      beam(clockX+dx*5,clockY+dy*5,back+5,clockX+dx*9,clockY+dy*9,back+5,.28,brass);
+      ball(clockX+dx*9,clockY+dy*9,back+5,1.4,1.4,1.1,walnut);
     }
-    // A roof sign across the lane is visible through the wet window.
-    const sx=w*.66,sy=43,sz=-100;
-    box(sx,sy,sz,9.4,30,3,'#334746',4,0,0,0,0,3);
-    sign(sx,sy,sz+2,7.8,27,'#e79883',0);
-    beam(sx+5,sy-12,sz,sx+16,sy-16,sz-12,.9,steel);
-    beam(sx+5,sy+12,sz,sx+16,sy+8,sz-12,.9,steel);
-    for(let j=0;j<6;j++){
-      const x=left+j*windowW/6,nx=left+(j+1)*windowW/6;
-      beam(x,19+Math.sin(j*Math.PI/6)*7,-78,nx,19+Math.sin((j+1)*Math.PI/6)*7,-78,.31,'#384348');
-      if(j%2)ball(x,20+Math.sin(j*Math.PI/6)*7,-78,1.1,1.5,1.1,'#edbb79',.28,.84);
+    ball(clockX,clockY,back+5,10,10,2,'#d8bc89');
+    beam(clockX,clockY,back+6.2,clockX-2.6,clockY-1.4,back+6.2,.29,walnut);
+    beam(clockX,clockY,back+6.2,clockX+1.6,clockY-3.5,back+6.2,.23,walnut);
+    timber(clockX,66,back+6,21,1.2,6.4,walnut);
+    for(let i=0;i<3;i++)box(clockX-4+i*.4,65-i*.8,back+6.5,6-i*.5,.77,4.4,['#63776a','#bb925c','#aa6751'][i]);
+    part('orb',clockX+4.5,62.3,back+6.5,3.4,6,3.1,'#898c79',.26);
+    function bookcase(cx,width,bays){
+      const z=-59,top=17,bottom=84,dy=(bottom-top)/bays;
+      timber(cx,(top+bottom)/2,z-3,width,bottom-top,3.6,'#61412e');
+      for(const side of [-1,1])timber(cx+side*width/2,50.5,z,1.9,69,10,walnut);
+      for(let i=0;i<=bays;i++)timber(cx,top+i*dy,z,width+1.7,1.4,10,oak);
+      for(let i=0;i<bays;i++){
+        const y=top+(i+.5)*dy,span=width-3;
+        if((i+bays)%3===0){
+          for(let j=0;j<4;j++){
+            const bw=span*(.43+.08*random(i*4+j)),bx=cx-span*.18+j%2*.65,by=top+(i+1)*dy-1.8-j*1.65;
+            box(bx,by,z+1,bw,1.55,4.8,['#795349','#7c8970','#b48a5f','#687273'][j]);
+            box(bx+.15,by,z+3.42,bw-.55,.88,.08,'#c3ab88');
+          }
+          ball(cx+span*.32,top+(i+1)*dy-3.4,z+1,span*.21,5.2,4.1,'#a89e83',.35);
+        }else panel(cx,y+.6,z-.45,span,dy-2.6,.8,'#b99b77',1);
+        // A few volumes sit proud of the row and break its silhouette.
+        if(i%2===0&&(i+bays)%3!==0){
+          const px=cx+span*(i===0?.21:-.29);
+          for(let j=0;j<3;j++)box(px+j*1.65,y+1.9,z+.65,1.45,dy*(.63-j*.05),3.1,['#8e694e','#695e54','#849083'][j],.25,0,j===2?.11:0);
+        }
+      }
     }
+    bookcase(w*.28,Math.min(31,w*.14),4);
+    bookcase(w*.684,Math.min(19,w*.073),3);
+    const nightX=bedX-bedW*.5-8;
+    timber(nightX,83,-48,13,10,12,walnut);
+    for(const side of [-1,1])timber(nightX+side*4.6,90,-43,1.65,8,1.7,oak);
+    box(nightX,82.7,-41.8,3.1,.55,.4,brass);
+    ball(nightX,75,-48,4,5.4,4,'#a07543',.45);
+    part('shade',nightX,70.2,-48,10,6.5,9,'#ffe0a8',.2,.5);
+    ball(nightX,73.4,-47.4,5.4,.55,5,'#ffd69a',.2,.83);
+    // Woven rug sits flush to the running surface, with short knotted ends.
+    const rugX=w*.65,rugW=Math.min(140,w*.58),rugZ=9;
+    panel(rugX,floor-.12,rugZ,rugW,.25,52,'#995839',3);
+    for(const side of [-1,1])for(let j=-9;j<=9;j++)box(rugX+side*(rugW/2+.65),floor-.12,rugZ+j*2.7,1.5,.18,.55,'#c8ab82');
+    // Keep a glimpse of the night market beyond the window.
+    const sx=wx+windowW*.14,sy=53,sz=-121;
+    sign(sx,sy,sz,5.6,18,'#d9a27d',0);
     const trayX=w*.595;
     box(trayX,floor-.7,-20,13,1.5,8,'#82665b');box(trayX,floor-1.5,-20,11.5,.65,6.6,'#c8ac8b');
     for(const dz of [-3.8,3.8])box(trayX,floor-1.7,-20+dz,13,2,.7,'#967d6c');
@@ -102,15 +164,10 @@ function buildScenery({box,ball,part,beam,sign}){
       part('tube',x,y-size*2,z,size*5.3,size*4,size*5.3,'#a17758',.38);
       for(let j=0;j<11;j++){const a=j*2.4,l=(5+j%4)*size;
         beam(x,y-3*size,z,x+Math.sin(a)*l*.55,y-size*4-l,z+Math.cos(a)*l*.5,.2*size,'#708158');
-        part('orb',x+Math.sin(a)*l*.5,y-size*4-l,z+Math.cos(a)*l*.5,3*size,5.2*size,1.4*size,j%2?'#74945d':'#446e50',.12,0,Math.sin(a)*.75,a)}
+        part('orb',x+Math.sin(a)*l*.5,y-size*4-l,z+Math.cos(a)*l*.5,2.2*size,5.8*size,.42*size,j%2?'#74945d':'#446e50',.12,0,Math.sin(a)*.75,a)}
     };
-    plant(right-7,67,-60,1.4);plant(left+10,67,-61,.9);
-    // Wall-mounted shelves hold books with separate spines and pottery.
-    for(let s=0;s<2;s++){
-      const y=34+s*19;box(w*.18,y,back+7,w*.22,1.4,10,wood,4,0,0,0,0,0);
-      for(let k=0;k<8;k++){const bh=5+random(k+6*s)*5;box(w*.095+k*2,y-bh/2-1,back+8,1.8,bh,5,['#976b52','#647f72','#bf9676'][k%3],.32,0,k===7?.17:0)}
-      plant(w*.245,y-1,back+6,.72);
-    }
+    plant(right-5,65,-58,1.10);plant(w*.34,floor,-38,1.75);
+    plant(w*.704,floor,-43,1.75);
     // Upholstered armchair: legs, seed-stitch fabric, arms and loose cushion.
     const ax=w*.91,az=-37;
     for(const dx of [-8,8])for(const dz of [-5,5])box(ax+dx,floor-3,az+dz,2,6,2,wood,4,0,0,0,0,0);
