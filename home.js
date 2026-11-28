@@ -9,7 +9,7 @@ function decodeObjects(objects){
 }
 function saveExpedition(){
   if(!rogue||!['play','paused','draft','attune','intro'].includes(state)||!player)return true;
-  run.snapshot={layout:3,market:market?{sign:{...market.sign,hits:[...(market.sign.hits||[])]},fuseBroken:market.fuse.broken}:null,stage:level,phase:state==='draft'?'draft':'field',player:{...player,bounced:[...(player.bounced||[])],noticeTime:0,jumpBuffer:0,attackBuffer:0},
+  run.snapshot={layout:run.regionVersion===2?4:3,market:market?{sign:{...market.sign,hits:[...(market.sign.hits||[])]},fuseBroken:market.fuse.broken}:null,stage:level,phase:state==='draft'?'draft':'field',player:{...player,bounced:[...(player.bounced||[])],noticeTime:0,jumpBuffer:0,attackBuffer:0},
     checkpoint,elapsed,dir,cam,camY,invul,lit:district.lit,
     items:items.map(i=>i.taken),loot:treasures.map(i=>i.taken),
     combat:{shots:encodeObjects(shots),effects:encodeObjects(effects),swung:Array.from(swingHits,e=>enemies.indexOf(e)),rolling,rollDir,rollWait,swipe,chain,chainTime,cool,bladeCool,swingDir,lastClawX,lastClawY},
@@ -58,6 +58,7 @@ function settleRun(cleared=false){
   profile.trainingXP+=result.xp;
   result.points=Math.floor(profile.trainingXP/8)-previousTier;
   profile.trainingPoints+=result.points;
+  if(cleared)profile.firstClear=true;
   profile.expedition=null;profile.receipt=result;
   return writeSlot()?result:null;
 }
@@ -96,15 +97,20 @@ function equipGood(id){
   renderHome();homeMessage(item.type==='buff'?'已兑换，下次新远征生效。':'已换上「'+item.name+'」。');
 }
 function cannotAfford(item){
-  return profile.fish<(item.fish||0)||profile.tokens<(item.tokens||0)||profile.scrap<(item.scrap||0);
+  return (item.gate&&!profile.bossWins[item.gate])||profile.fish<(item.fish||0)||profile.tokens<(item.tokens||0)||profile.scrap<(item.scrap||0);
 }
 const modules=[
+  {id:'gravity',gate:'loader',name:'重力爪套',effect:r=>'高空扑击伤害 +'+r},
+  {id:'capacitor',name:'蓄能爪簧',effect:r=>'爪击冷却缩短 '+(3*r)+'%'},
+  {id:'lining',name:'缓冲衬片',effect:r=>'受伤保护延长 '+(r*.12).toFixed(2)+' 秒'},
+  {id:'antenna',name:'探物天线',effect:r=>'拾取距离 +'+(3*r)},
+  {id:'canteen',name:'补给夹袋',effect:r=>'出发时增加 '+(r*3)+' 份口粮'},
   {id:'breaker',name:'断路爪套',color:'#e8ae84',effect:r=>'受击硬直延长 '+(18*r)+'%'},
   {id:'medic',name:'应急修复泵',color:'#a2d8b3',effect:r=>'每击毁 '+(10-2*r)+' 台机器回复 1 颗心'},
   {id:'salvage',name:'磁吸拾件器',color:'#9fc9de',effect:r=>'每击毁 3 台额外回收 '+r+' 个零件'}
 ];
 function moduleAction(id,build){
-  const m=modules.find(m=>m.id===id);if(!m)return;
+  const m=modules.find(m=>m.id===id);if(!m||(m.gate&&!profile.bossWins[m.gate]))return;
   const rank=profile.workshop[id]||0;
   if(build){
     const cost=4+rank*4;if(rank>=3||profile.scrap<cost)return;
@@ -118,12 +124,15 @@ function workshopPanel(){
     modules.map(m=>{
       const rank=profile.workshop[m.id]||0,cost=(rank+1)*4,active=profile.module===m.id;
       return '<article class="moduleRow"><strong>'+m.name+'　'+rank+'/3</strong><small>'+
-        (rank?'当前 · '+m.effect(rank)+'　':'')+(rank<3?'下一级 · '+m.effect(rank+1):'')+'</small><div>'+
-        (rank<3?'<button data-craft="'+m.id+'" '+(profile.scrap<cost?'disabled':'')+'>'+(rank?'改造':'制作')+' · '+cost+' 零件</button>':'')+
+        (m.gate&&!profile.bossWins[m.gate]?'击败港湾搬运者解锁。　':'')+(rank?'当前 · '+m.effect(rank)+'　':'')+(rank<3?'下一级 · '+m.effect(rank+1):'')+'</small><div>'+
+        (rank<3?'<button data-craft="'+m.id+'" '+((profile.scrap<cost||(m.gate&&!profile.bossWins[m.gate]))?'disabled':'')+'>'+(rank?'改造':'制作')+' · '+cost+' 零件</button>':'')+
         (rank?'<button data-equip="'+m.id+'" '+(active?'disabled':'')+'>'+(active?'已装配':'装配')+'</button>':'')+'</div></article>';
     }).join('');
 }
 const trainingTracks=[
+  {key:'balance',label:'窄沿平衡',desc:'每级增加 0.012 秒离沿补跳宽限。',color:'#b2c0a8'},
+  {key:'nose',label:'气味追踪',desc:'每级增加 2 单位拾取距离。',color:'#d8b67e'},
+  {key:'rhythm',label:'节拍练习',desc:'每级缩短 2% 爪击冷却。',color:'#b8a6ce'},
   {key:'reach',label:'磨爪练习',desc:'每级增加 5% 爪击距离，三段连击都生效。',color:'#eab584'},
   {key:'roll',label:'绕桩折返',desc:'每级缩短翻滚冷却 0.06 秒。',color:'#93cfc0'},
   {key:'supply',label:'巷口觅食',desc:'每级多带 2 份口粮。检查点回血优先消耗口粮。',color:'#b8c98b'}
@@ -142,10 +151,15 @@ function renderHome(){
   $('homeTabs').innerHTML=Object.entries(homeCategories).map(([id,label])=>'<button data-page="'+id+'" aria-pressed="'+(id===homeTab)+'">'+label+'</button>').join('');
   const content=$('homePanel');
   if(homeTab==='room'){
-    content.innerHTML='<h1>雨巷阁楼</h1><p class="homeLead" id="homeObservation">'+(trip?'第 '+(trip.stage+1)+' 站 · '+stages[trip.stage].name+'，远征已暂存。':'窗外是夜市。窗内，有一盏为你留的灯。')+'</p>'+
+    content.innerHTML='<h1>'+nestNames[profile.nest]+'</h1><p class="homeLead" id="homeObservation">'+(trip?'第 '+(trip.stage+1)+' 站 · '+stages[trip.stage].name+'，远征已暂存。':'窗外是夜市。窗内，有一盏为你留的灯。')+'</p>'+
       (receipt?'<p class="receipt">上次带回　'+receipt.fish+' 鱼干 · '+receipt.tokens+' 徽片 · '+(receipt.scrap||0)+' 零件'+(receipt.xp?' · '+receipt.xp+' 训练经验':'')+(receipt.points?' · +'+receipt.points+' 训练点':'')+'</p>':'')+
       '<div class="homeActions"><button class="depart" data-action="depart">'+(trip?'继续远征':'出发远征')+'　→</button>'+
+      (profile.nest<3?'<button data-page="nest">扩建阁楼</button>':'')+
       (trip?'<button data-action="retreat">结算本轮</button>':'')+'</div>';
+  }else if(homeTab==='nest'){
+    const cost=nestCosts[profile.nest];
+    content.innerHTML='<h2>'+nestNames[profile.nest]+'</h2><p>'+nestNames.join(' → ')+'</p>'+
+      (cost?'<button data-action="upgrade" '+(cannotAfford(cost)?'disabled':'')+'>扩建为'+nestNames[profile.nest+1]+' · '+cost.fish+' 鱼干 / '+cost.scrap+' 零件 / '+(cost.tokens||0)+' 徽片</button>':'已完成全部扩建');
   }else if(homeTab==='share'){
     content.replaceChildren($('wechatPanel').content.cloneNode(true));
     const wechat=/MicroMessenger/i.test(navigator.userAgent);
@@ -163,18 +177,22 @@ function renderHome(){
         return '<button class="ware" data-train="'+t.key+'" '+(rank>=3||profile.trainingPoints<1?'disabled':'')+'><i style="--chip:'+t.color+'"></i><span><b>'+t.label+'　'+rank+' / 3</b><small>'+t.desc+'</small></span><em>'+(rank>=3?'已精通':'1 训练点')+'</em></button>'
       }).join('')+'</div>';
   }else if(homeTab==='album'){
-    content.innerHTML='<h2>街区图鉴 <small>'+album.length+' / 8</small></h2><p>找到紫色藏品，可收录图鉴并获得一枚兑换用的徽片。</p><div class="albumGrid">'+relics.map((r,i)=>'<span class="'+(album.includes(i)?'found':'')+'">'+String(i+1).padStart(2,'0')+'　'+(album.includes(i)?r:'待发现')+'</span>').join('')+'</div>';
+    content.innerHTML='<h2>街区珍藏 <small>'+profile.keepsakes.length+' / 32</small></h2>'+
+      keepsakes.map((set,i)=>'<article class="moduleRow"><strong>'+stages[i].name+'</strong><div>'+set.map((name,j)=>{
+        const id=i*4+j,found=profile.keepsakes.includes(id);
+        return '<button data-exhibit="'+id+'" '+(!found?'disabled':'')+'>'+name+(profile.exhibit===id?' · 展出':found?' · 陈列':' · 未发现')+'</button>'
+      }).join('')+'</div></article>').join('')+'<h2>街区勋章</h2>'+medals().map(([name,earned])=>'<p>'+(earned?'◆ ':'◇ ')+name+'</p>').join('');
     content.insertAdjacentHTML('beforeend','<h2>机器回收记录</h2>'+Object.entries(chassis).map(([id,m])=>
       '<article class="moduleRow"><strong>'+m.name+' · 已拆解 '+(profile.machineLog[id]||0)+' 台</strong><small>'+m.detail+
       '　Ⅰ / Ⅱ / Ⅲ 级耐久 '+[1,2,3].map(rank=>robotHull(id,rank)).join(' / ')+'</small></article>').join(''));
   }else{
     const titles={buff:'远征增益',skin:'远征装扮',bed:'布置猫窝',display:'窝边陈列'};
-    content.innerHTML='<h2>'+titles[homeTab]+'</h2><div class="wares">'+goods.filter(g=>g.type===homeTab).map(item=>{
+    content.innerHTML='<h2>'+titles[homeTab]+'</h2><div class="wares">'+goods.filter(g=>g.type===homeTab||(homeTab==='skin'&&['head','collar','pack'].includes(g.type))).map(item=>{
       const owned=profile.owned.includes(item.id),active=owned&&(item.type==='buff'||profile[item.type]===item.id);
       const price=[item.fish&&item.fish+' 鱼干',item.tokens&&item.tokens+' 徽片',item.scrap&&item.scrap+' 零件'].filter(Boolean).join(' + ');
       const poor=cannotAfford(item);
       const preview=item.type!=='buff'&&!active;
-      return '<div class="goodsRow"><button class="ware" data-item="'+item.id+'" '+(active||(!owned&&poor)?'disabled':'')+'><i style="--chip:'+(item.color||'#eeb679')+'"></i><span><b>'+item.name+'</b><small>'+item.desc+'</small></span><em>'+(active?(item.type==='buff'?'已解锁':'使用中'):owned?'换上':price)+'</em></button>'+(preview?'<button class="preview" data-preview="'+item.id+'" aria-label="预览'+item.name+'" aria-pressed="'+(previewGood?.id===item.id)+'">'+(previewGood?.id===item.id?'还原':item.type==='skin'?'试穿':'试摆')+'</button>':'')+'</div>'
+      return '<div class="goodsRow"><button class="ware" data-item="'+item.id+'" '+(active||(!owned&&poor)?'disabled':'')+'><i style="--chip:'+(item.color||'#eeb679')+'"></i><span><b>'+item.name+'</b><small>'+(item.desc||'固定外观插槽。')+'</small></span><em>'+(active?(item.type==='buff'?'已解锁':'使用中'):owned?'换上':item.gate&&!profile.bossWins[item.gate]?'码头首胜':price||'领取')+'</em></button>'+(preview?'<button class="preview" data-preview="'+item.id+'" aria-label="预览'+item.name+'" aria-pressed="'+(previewGood?.id===item.id)+'">'+(previewGood?.id===item.id?'还原':item.type==='skin'?'试穿':'试摆')+'</button>':'')+'</div>'
     }).join('')+'</div>';
   }
   homeMessage(homeTab==='training'?'各存档独立训练，升级在下一轮新远征生效。':homeTab==='buff'?'增益在下一次新远征开始时生效。':'');
@@ -200,6 +218,15 @@ async function shareGame(action){
 }
 function homeClick(event){
   const button=event.target.closest('button');if(!button)return;
+  if(button.dataset.exhibit!==undefined){
+    const id=Number(button.dataset.exhibit);if(!profile.keepsakes.includes(id))return;
+    profile.exhibit=profile.exhibit===id?null:id;if(writeSlot())renderHome();return;
+  }
+  if(button.dataset.action==='upgrade'){
+    const cost=nestCosts[profile.nest];if(!cost||cannotAfford(cost))return;
+    profile.fish-=cost.fish;profile.scrap-=cost.scrap;profile.tokens-=cost.tokens||0;profile.nest++;
+    if(writeSlot()){homeTab='room';renderHome()}return;
+  }
   if(button.dataset.share){shareGame(button.dataset.share);return}
   if(button.dataset.slot)switchSlot(+button.dataset.slot);
   if(button.dataset.preview){const item=goods.find(g=>g.id===button.dataset.preview&&g.type===homeTab);if(item){previewGood=previewGood?.id===item.id?null:item;renderHome();if(previewGood)homeMessage('正在预览「'+item.name+'」。')}}

@@ -20,14 +20,14 @@ const NeonCity = (() => {
     }
     return colorCache.get(hex);
   }
-  function meshData(shape){
+  function meshData(shape,compact=false){
     const data=[];
     const vertex=(p,n,uv)=>data.push(...p,...n,...uv);
     if(shape==='box'){
       const faces=[[[1,0,0],[0,1,0],[0,0,1]],[[-1,0,0],[0,-1,0],[0,0,1]],[[0,1,0],[0,0,1],[1,0,0]],[[0,-1,0],[0,0,1],[-1,0,0]],[[0,0,1],[1,0,0],[0,1,0]],[[0,0,-1],[-1,0,0],[0,1,0]]];
       for(const [n,u,v] of faces)for(const [a,b] of [[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]])vertex(n.map((x,i)=>x*.5+(a-.5)*u[i]+(b-.5)*v[i]),n,[a,b]);
     }else{
-      const soft=shape==='pad',shade=shape==='shade',sphere=shape==='orb'||soft,cone=shape==='cone',cols=sphere?16:cone?5:12,rows=sphere?10:1;
+      const soft=shape==='pad',shade=shape==='shade',sphere=shape==='orb'||soft,cone=shape==='cone',cols=sphere?(compact?9:16):cone?5:(compact?8:12),rows=sphere?(compact?5:10):1;
       const sample=(i,j)=>{
         const u=i/cols,v=j/rows,a=u*Math.PI*2,b=(v-.5)*Math.PI;
         const r=sphere?Math.cos(b):cone?Math.max(.001,v):shade?.58+.42*v:1;
@@ -62,7 +62,7 @@ const NeonCity = (() => {
   precision highp float;in vec3 P;in vec3 N;in vec2 U;flat in vec4 C;flat in vec4 M;
   ${shadowProjection}
   uniform sampler2D shadeDepth;uniform float tick;
-  uniform sampler2D loftAtlas;uniform sampler2D labels;uniform sampler2D materials;uniform sampler2D alleyMats;uniform sampler2D shops;uniform vec4 subject;uniform bool indoors;uniform vec4 lights[6];uniform vec3 accent;uniform vec3 secondary;uniform vec4 camera;
+  uniform bool economical;uniform sampler2D regionAtlas;uniform sampler2D loftAtlas;uniform sampler2D labels;uniform sampler2D materials;uniform sampler2D alleyMats;uniform sampler2D shops;uniform vec4 subject;uniform bool indoors;uniform vec4 lights[6];uniform vec3 accent;uniform vec3 secondary;uniform vec4 camera;
   out vec4 col;
   float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*4375.5453);}
   float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}
@@ -70,7 +70,10 @@ const NeonCity = (() => {
     vec3 n=normalize(N),v=normalize(vec3(camera.xy-P.xy+vec2(72,-120),610.-P.z));
     float metal=M.x,emit=C.a; vec3 base=C.rgb;
     float grime=noise(P.xy*.31+P.z*.13),grain=h(floor((P.xy+P.z*.52)*3.));
-    if(metal>10.5){
+    if(metal>11.5){
+      vec2 uv=(vec2(mod(M.y,2.),floor(M.y*.5))+.008+.984*U)/vec2(2.,4.);
+      col=vec4(texture(regionAtlas,uv).rgb*.77+vec3(.014,.019,.025),1.);return;
+    }else if(metal>10.5){
       float nap=noise(P.xy*5.+P.z*.7);
       base*=.93+.09*nap;metal=.08;
     }else if(metal>9.5){
@@ -114,6 +117,15 @@ const NeonCity = (() => {
       metal=.16;
     }else{
       base*=.83+.18*grime+.07*grain;
+    }
+    if(economical){
+      float diffuse=max(0.,dot(n,normalize(vec3(-.42,-.8,.65))));
+      vec3 light=vec3(.46,.49,.52)+diffuse*vec3(.5,.49,.44);
+      for(int j=0;j<3;j++){
+        float dist=length(lights[j].xyz-P);
+        light+=mix(secondary,accent,step(0.,lights[j].w))*.23*abs(lights[j].w)/(1.+dist*dist*.0019);
+      }
+      col=vec4(base*(light+emit),1.);return;
     }
     float edge=pow(1.-max(0.,dot(n,v)),3.);
     vec3 key=normalize(vec3(-.42,-.8,.65));
@@ -284,7 +296,7 @@ const NeonCity = (() => {
     if(closed)for(const side of [-1,1])ball(bx-5+side*1.7,by-3.7,-5.85,1.4,.72,.2,'#e7b775',.3,.44);
   }
   function routeBay(r){
-    if(r.marketWall){maintenancePier(r);return}
+    if(r.marketWall||r.alleyWall){maintenancePier(r);return}
     // Only the deck of the shuttle or the breakaway planks moves. Its supporting
     // wall, rail and fixings remain part of the static building.
     if(r.shopProp||r.site==='road')return;
@@ -312,6 +324,15 @@ const NeonCity = (() => {
       }
       mesh.push(...rgb(color),glow,.13,0,0,0);
     }
+    if(appearance('collar')==='bellCollar'){
+      oval(6.5,-12.6,0,1.55,5.7,6.8,'#668377',-.52,0,heading,2);
+      oval(7.6,-10,2.5,1.2,1.6,1.25,'#e4be72',0,0,heading,2);
+    }
+    if(appearance('head')==='nightPin'){
+      oval(8,-17.18,3.46,1.45,.83,.5,'#d6caac',-.38);
+      oval(8.63,-17.49,3.49,.57,.63,.43,'#e5dbbe');
+    }
+    if(appearance('pack')==='fieldPack')oval(-2,-14,0,5.5,2.15,4.3,'#a68d68',.08,0,heading,1,'pad');
     if(appearance('skin')==='courier'){
       for(const side of [-1,1]){
         oval(-1,-11.6,side*3.2,1.4,7.5,.55,'#644239',-.55,0,heading,1);
@@ -406,6 +427,35 @@ const NeonCity = (() => {
       ball(px,y,0,9,2,7,'#5e6e6c');part('cone',px,y-5,0,6,10,5,'#d5a882');box(px,y-10.5,0,4,3.8,4,'#ffb267',.22,1.15);part('cone',px,y-13,0,6,3,5,'#506974');
     }
 
+    // Fixed sockets keep personal items out of the resident's walk and scratch paths.
+    if(profile.nest>=1){
+      for(let i=0;i<9;i++){const xx=w*(.33+i*.046),yy=18+Math.sin(i*Math.PI/8)*5;
+        if(i)beam(w*(.33+(i-1)*.046),18+Math.sin((i-1)*Math.PI/8)*5,-51,xx,yy,-51,.24,'#654e42');
+        ball(xx,yy+1,-51,1.3,2,1.3,'#ffdba7',.18,.98)}
+    }
+    if(profile.nest>=2){
+      const tx=w*.22;box(tx,y-18,-39,27,2,10,'#a58160');
+      for(const d of [-10,10])box(tx+d,y-9,-39,2,18,7,steel);
+      box(tx,y-24,-41,12,10,5,'#435553');box(tx,y-24,-38.3,9,6,.5,'#a5c6ac',.35,.4);
+    }
+    if(profile.nest>=3){
+      const xx=w*.86;arc(xx,24,-53,7.2,-1.6,2.7,'#ffdfaa',.53);
+      for(let j=0;j<5;j++)ball(xx-13+j*6,28+Math.sin(j*1.6)*3,-51,1.2,1.2,1.2,'#e4d6ab',.3,.8);
+    }
+    if(appearance('display')==='dockDisplay'){
+      box(dx,y-1,0,11,2,8,steel);beam(dx-4,y,0,dx-4,y-14,0,.8,ochre);
+      beam(dx-4,y-14,0,dx+5,y-14,0,.9,ochre);beam(dx+4,y-14,0,dx+4,y-8,0,.35,steel);
+      arc(dx+3,y-7,0,2,0,Math.PI,ochre,.55);
+    }
+    if(Number.isInteger(profile.exhibit)){
+      const id=profile.exhibit,sx=w*.66,sy=y-21,c=districtTints[Math.floor(id/4)];
+      box(sx,sy+5,-32,11,1.5,8,'#8c6b50');
+      for(const d of [-4,4])box(sx+d,sy+12,-32,1,14,4,steel);
+      if(id%4===0){arc(sx,sy,-31,3.8,-2.9,2.9,c,.75);ball(sx,sy,-30,2,2,2,c,.3,.4)}
+      if(id%4===1){box(sx,sy,-32,7,6,5,c);box(sx,sy,-29,4.6,2.5,.4,'#e5d9b3')}
+      if(id%4===2){part('pad',sx,sy,-32,6,8,1.5,c,.6);ball(sx,sy,-31,3,3,.5,'#e3d0a5')}
+      if(id%4===3){part('tube',sx,sy,-32,5,8,5,c);part('tube',sx,sy-4.2,-32,4.5,1,4.5,steel)}
+    }
     catModel(resident,true);
   }
   function fixtures(r,i,t){
@@ -423,7 +473,7 @@ const NeonCity = (() => {
       box(x+20,y-17,-5.1,3.4,.9,.6,'#d4f3bf',.25,.85);
     }
     if(isExit(i)){
-      const dx=rogue?x+w*.67:x+w-25,open=!rogue||district.lit===district.required,c=open?'#9affca':'#ffac66';
+      const dx=rogue?x+w*.67:x+w-25,open=(!guardian||guardian.hp<=0)&&(!rogue||district.lit===district.required),c=open?'#9affca':'#ffac66';
       const gateY=streetTop(dx,y),z=y>=streetRoute.roadY-50?-19:0;
       box(dx,gateY-15,z-5,24,31,4,rubber);box(dx,gateY-14,z-2.6,17,27,1.2,open?'#32645b':'#4e5960');
       for(const off of [-11,11]){box(dx+off,gateY-16,z,3,32,4,steel);box(dx+off,gateY-16,z+2.3,1.1,29,.5,c,.35,1.8)}
@@ -431,7 +481,38 @@ const NeonCity = (() => {
       if(!open)for(let j=-6;j<8;j+=4)box(dx+j,gateY-14,z-1,1,25,1,steel);
     }
   }
+  function guardianModel(e){
+    const x=e.x,y=e.y,d=e.aim,r=platforms[e.home],phase=guardianPhase(e);
+    const warn=e.mode==='warn',open=e.mode==='open',glow=open?'#80ffdf':warn?'#ff6a43':'#ffbc70';
+    if(e.boss==='loader'){
+      const paint=e.flash>.07?'#ffeac5':'#c7963d',raise=warn&&e.move==='slam'?11:0;
+      part('pad',x,y+6,0,34,11,15,'#384043');
+      for(let i=-2;i<=2;i++)ball(x+i*6,y+6,7.2,4.8,4.8,1.3,'#788079');
+      box(x,y-2,0,23,13,14,paint);box(x+d*4,y-11,0,12,8,11,'#5c7376');
+      for(const z of [-7,7]){
+        beam(x+d*7,y-5,z,x+d*17,y-13-raise,z,2.3,paint);
+        beam(x+d*17,y-13-raise,z,x+d*22,y-2-raise,z,1.7,'#b9bbae');
+        box(x+d*22,y-raise,z,7,5,4,paint);
+      }
+      ball(x-d*11,y-3,6,open?10:6,open?10:6,4,glow,.3,open?1.6:.5);
+      if(e.move==='slam'&&warn)arc(x,r.y-1,2,22,Math.PI,2*Math.PI,glow,.5);
+    }else{
+      ball(x,y,0,27,27,20,'#394957',.74);
+      ball(x,y,9,19,19,7,open?'#d7fff6':'#8896ac');
+      ball(x,y,13,open?12:8,open?12:8,3,glow,.3,1.4);
+      for(let j=0;j<8-phase;j++){const a=elapsed*.56+j*Math.PI/3.5;
+        const radius=19+Number(open)*3;
+        part('pad',x+radius*Math.cos(a),y+radius*Math.sin(a),0,8,3,6,'#b0a49a',.75,0,a+Math.PI/2)}
+      if(e.move==='scan'&&(warn||e.mode==='attack')){
+        const [bx,by]=beamEnd(e);beam(x,y,8,bx,by,8,warn?.26:1.35,warn?'#ffd685':'#ff735e',.1,warn?.4:2);
+      }
+      if(e.move==='rain'&&warn)for(let i=0;i<5;i++)if(i!==e.gap){
+        const bx=r.x+r.w*(i+.5)/5;beam(bx,r.y-78,2,bx,r.y-4,2,.27,'#ff9c75',.1,.6);
+      }
+    }
+  }
   function robotModel(e){
+    if(e.boss){guardianModel(e);return}
     const spec=chassis[e.kind],x=e.x,y=e.y;
     const jam=e.stun>0,warning=e.wind>0;
     const d=warning||e.lunge>0?e.aim:Math.sign(player.x-x)||1;
@@ -502,6 +583,16 @@ const NeonCity = (() => {
   }
   function liveObjects(t){
     marketProps();
+    if(guardian?.boss==='eye'&&guardian.hp<=0){
+      const t=guardian.dawn||0,r=platforms[guardian.home],cx=r.x+r.w/2;
+      for(let i=-5;i<=5;i++){
+        const xx=cx+i*21,yy=r.y-14-Math.abs(Math.sin(i*17))*20;
+        box(xx,yy+23,-76,17,48,13,'#524754');
+        for(let j=0;j<6;j++)if(t>.12*(i+5)+j*.09)
+          box(xx+(j%2-.5)*7,yy+Math.floor(j/2)*7,-69,3,3,.6,'#ffdc98',.2,1.65);
+      }
+      arc(cx,r.y-48,-15,3+(t*23)%60,0,Math.PI*2,'#c6f3f4',.37);
+    }
     for(const [i,r] of platforms.entries()){
       if(r.x+r.w<cam-25||r.x>cam+W+25||r.y<camY-10||r.y>camY+H+70)continue;
       fixtures(r,i,t);
@@ -510,13 +601,13 @@ const NeonCity = (() => {
         street.tread(r);
       }
     }
-    for(const f of items)if(!f.taken){
+    for(const f of items)if(!f.taken&&platforms[f.index].x<cam+W+30&&platforms[f.index].x+platforms[f.index].w>cam-30&&Math.abs(platforms[f.index].y-camY-H/2)<H/2+75){
       const p=itemPos(f),y=p.y+Math.sin(clock*3+f.index)*1.7;
       ball(p.x,y,1,7.6,3.4,2.5,'#e8b672',.66,.45,0,Math.sin(clock*2)*.45);
       part('cone',p.x-4,y,1,4.5,4.5,2.2,'#c99350',.61,.42,-Math.PI/2);
     }
     {
-      for(const o of treasures)if(!o.taken){
+      for(const o of treasures)if(!o.taken&&o.x>cam-30&&o.x<cam+W+30&&o.y>camY-35&&o.y<camY+H+40){
         const x=o.x,y=o.y+Math.sin(clock*3)*1.5;
         if(o.type==='cache'){
           box(x,y,1,14,8,9,'#997251',.65);box(x,y-4,1,15,1.5,10,'#deab6f',.5);
@@ -594,12 +685,16 @@ const NeonCity = (() => {
     const camera=indoors?[roomCenter+(portraitCenter-roomCenter)*portraitBlend,
       roomH*.57+(houseCat.y-12-roomH*.57)*portraitBlend,roomW*roomZoom,roomH*roomZoom]:
       [follow(player.x,cam+W/2,vw),follow(player.y-12,camY+H/2,vh),vw,vh];
+    if(!indoors&&guardian&&guardian.mode!=='sleep'&&Math.abs(player.x-guardian.x)<210){
+      const floor=platforms[guardian.home].y;
+      camera[1]=Math.min(camera[1],Math.max(player.y-46,floor-33));
+    }
     if(!indoors&&oldPlatforms!==platforms){
       chunks=platforms.map((r,i)=>({r,data:buildStatic(()=>{routeBay(r)})}));
       oldPlatforms=platforms;
     }
     const visible=[],base=indoors?184:(rogue?district.height+32:230);
-    for(const layer of (indoors||![2,3,6].includes(level)?[1,0]:[1])){
+    for(const layer of (indoors?[1,0]:[])){
       const spacing=layer?100:69,z=layer?-365:-178,center=camera[0]+z*.13;
       const spread=camera[2]*.53*(1-z/610)+spacing;
       for(let i=Math.floor((center-spread)/spacing);i<=Math.floor((center+spread)/spacing);i++){
@@ -633,13 +728,24 @@ const NeonCity = (() => {
       visible.push({data:loftData,near:true});
     }else visible.push(...chunks.filter(({r})=>r.x+r.w>cam-50&&r.x<cam+W+50&&r.y>camY-36&&r.y<camY+H+97));
     target=batch();felineVisible=false;
-    if(indoors)homeFurniture(roomW,roomH);else liveObjects(t);
+    if(indoors)homeFurniture(roomW,roomH);
+    else{
+      const depth=-224,parallax=1-depth/610;
+      const dx=(camera[0]/Math.max(1,worldWidth())-.5)*vw*.18;
+      const dy=(camera[1]/Math.max(224,base)-.5)*vh*.16;
+      box(camera[0]+depth*.13-dx,camera[1]-depth*.23-dy,depth,
+        vw*parallax*1.25,vh*parallax*1.23,1,'#697881',12,0,0,0,0,level);
+      visible.unshift({data:target});target=batch();
+      liveObjects(t);
+    }
     return {indoors,t,camera,visible,front:target,roomW,roomH};
   }
 
   function init(canvas3d){
     const gl=canvas3d.getContext('webgl2',{antialias:false,alpha:false,depth:true,powerPreference:'high-performance'});
     if(!gl)return null;
+    const driver=gl.getExtension('WEBGL_debug_renderer_info');
+    const softwareGpu=driver&&/swiftshader|llvmpipe|softpipe/i.test(gl.getParameter(driver.UNMASKED_RENDERER_WEBGL));
     const depthProgram=program(gl,`#version 300 es
       layout(location=0) in vec3 pos;layout(location=3) in vec4 ax;layout(location=4) in vec4 ay;layout(location=5) in vec4 az;
       ${shadowProjection}
@@ -650,7 +756,7 @@ const NeonCity = (() => {
     const drawCat=makeCatSurface(gl,program,rgb),meshes={};
     for(const name of names){
       const vao=gl.createVertexArray();gl.bindVertexArray(vao);
-      const data=meshData(name);
+      const data=meshData(name,softwareGpu);
       gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);
       for(const [loc,size,offset] of [[0,3,0],[1,3,12],[2,2,24]]){gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,size,gl.FLOAT,false,32,offset)}
       const inst=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,inst);
@@ -671,7 +777,7 @@ const NeonCity = (() => {
       img.onload=()=>{if(gl.isContextLost())return;gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,tex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,img);gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)};
       img.src=source;return tex;
     }
-    const materials=loadAtlas(canvas3d.dataset.materials),alley=loadAtlas(canvas3d.dataset.alley),shops=loadAtlas(canvas3d.dataset.shops),loftAtlas=loadAtlas(canvas3d.dataset.loft);
+    const materials=loadAtlas(canvas3d.dataset.materials),alley=loadAtlas(canvas3d.dataset.alley),shops=loadAtlas(canvas3d.dataset.shops),loftAtlas=loadAtlas(canvas3d.dataset.loft),regionAtlas=loadAtlas(canvas3d.dataset.regions);
     const atlas=document.createElement('canvas');atlas.width=128;atlas.height=2048;
     const ink=atlas.getContext('2d');ink.fillStyle='#060908';ink.fillRect(0,0,128,2048);ink.textAlign='center';ink.fillStyle='white';
     themes.flatMap(t=>t.slice(3)).forEach((str,i)=>{
@@ -690,6 +796,7 @@ const NeonCity = (() => {
     gl.drawBuffers([gl.NONE]);gl.readBuffer(gl.NONE);
     if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('Shadow buffer allocation failed');
     const lamps=new Float32Array(24);
+    let slowFieldWindows=0;
     function drawScene(){
       const cw=canvas3d.clientWidth,ch=canvas3d.clientHeight;
       if(!cw||!ch)return;
@@ -697,7 +804,11 @@ const NeonCity = (() => {
       const now=performance.now();frameCount++;
       if(now-windowStart>1800){
         const mean=(now-windowStart)/frameCount;
-        if(frameCount>5&&mean>29)renderScale=Math.max(.55,renderScale-.13);
+        if(state==='play'&&mean>70&&frameCount>=3){
+          slowFieldWindows++;
+          if(softwareGpu||slowFieldWindows>=2)useFieldPainter=true;
+        }else slowFieldWindows=0;
+        if(mean>29)renderScale=Math.max(.55,renderScale-.13);
         else if(mean<17.5)renderScale=Math.min(1,renderScale+.06);
         frameCount=0;windowStart=now;
       }
@@ -725,11 +836,11 @@ const NeonCity = (() => {
       const shadowView=[camera[0],camera[1],camera[2]*.65+28,camera[3]*.62+55];
       gl.bindFramebuffer(gl.FRAMEBUFFER,shadowFb);gl.viewport(0,0,shadowSize,shadowSize);gl.enable(gl.DEPTH_TEST);gl.clear(gl.DEPTH_BUFFER_BIT);
       gl.useProgram(depthProgram.id);gl.uniform4fv(depthProgram.u.shadowView,shadowView);
-      for(const m of Object.values(meshes))if(m.instances&&m.shadowInstances){gl.bindVertexArray(m.vao);gl.drawArraysInstanced(gl.TRIANGLES,0,m.count,m.shadowInstances)}
-      if(felineVisible)drawCat(camera,indoors,shadowView,true);
+      for(const m of Object.values(meshes))if(!(softwareGpu&&!indoors)&&m.instances&&m.shadowInstances){gl.bindVertexArray(m.vao);gl.drawArraysInstanced(gl.TRIANGLES,0,m.count,m.shadowInstances)}
+      if(felineVisible&&!(softwareGpu&&!indoors))drawCat(camera,indoors,shadowView,true);
       gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.viewport(0,0,w,h);gl.clear(gl.DEPTH_BUFFER_BIT);gl.disable(gl.DEPTH_TEST);
       gl.useProgram(back.id);gl.bindVertexArray(null);gl.uniform1f(back.u.climate,indoors?0:level);gl.uniform3fv(back.u.accent,rgb(t[0]));gl.drawArrays(gl.TRIANGLES,0,3);
-      gl.enable(gl.DEPTH_TEST);gl.useProgram(surface.id);gl.uniform4fv(surface.u.camera,camera);gl.uniform4fv(surface.u.shadowView,shadowView);bind(3,shadeDepth);gl.uniform1i(surface.u.shadeDepth,3);gl.uniform1f(surface.u.tick,clock);
+      gl.enable(gl.DEPTH_TEST);gl.useProgram(surface.id);gl.uniform1i(surface.u.economical,!indoors&&(softwareGpu||renderScale<.66)?1:0);gl.uniform4fv(surface.u.camera,camera);gl.uniform4fv(surface.u.shadowView,shadowView);bind(3,shadeDepth);gl.uniform1i(surface.u.shadeDepth,3);gl.uniform1f(surface.u.tick,clock);
       gl.uniform3fv(surface.u.accent,rgb(t[0]));gl.uniform3fv(surface.u.secondary,rgb(t[1]));bind(1,label);gl.uniform1i(surface.u.labels,1);bind(2,materials);gl.uniform1i(surface.u.materials,2);bind(4,alley);gl.uniform1i(surface.u.alleyMats,4);bind(5,shops);gl.uniform1i(surface.u.shops,5);
       const closest=visible.filter(o=>o.r&&o.r.w>70).sort((a,b)=>Math.hypot(a.r.x+a.r.w*.5-camera[0],a.r.y-camera[1])-Math.hypot(b.r.x+b.r.w*.5-camera[0],b.r.y-camera[1]));
       lamps.fill(0);
@@ -745,7 +856,7 @@ const NeonCity = (() => {
         lamps.set([roomW*.525-Math.min(76,roomW*.294)/2-8,73,-46,1.5],8);lamps.set([roomW*.52,35,-48,.62],12);
       }
       const subject=indoors?houseCat:player;
-      bind(7,loftAtlas);gl.uniform1i(surface.u.loftAtlas,7);gl.uniform1i(surface.u.indoors,indoors?1:0);gl.uniform4fv(surface.u.subject,[subject.x,subject.y,subject.z||0,0]);lamps.set([subject.x+7,subject.y-24,20,indoors?.7:.98],20);gl.uniform4fv(surface.u.lights,lamps);
+      bind(8,regionAtlas);gl.uniform1i(surface.u.regionAtlas,8);bind(7,loftAtlas);gl.uniform1i(surface.u.loftAtlas,7);gl.uniform1i(surface.u.indoors,indoors?1:0);gl.uniform4fv(surface.u.subject,[subject.x,subject.y,subject.z||0,0]);lamps.set([subject.x+7,subject.y-24,20,indoors?.7:.98],20);gl.uniform4fv(surface.u.lights,lamps);
       for(const m of Object.values(meshes))if(m.instances){gl.bindVertexArray(m.vao);gl.drawArraysInstanced(gl.TRIANGLES,0,m.count,m.instances)}
       if(felineVisible)drawCat(camera,indoors,shadowView);
       gl.bindVertexArray(null);gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.disable(gl.DEPTH_TEST);gl.useProgram(post.id);
@@ -754,9 +865,10 @@ const NeonCity = (() => {
     }
     return drawScene;
   }
-  let render=null,software=null,started=false;
+  let render=null,software=null,started=false,useFieldPainter=false;
   function activate(){
     const el=document.getElementById('scene3d');if(!el)return;
+    useFieldPainter=false;
     try{render=init(el)}catch(error){console.warn('3D scene unavailable:',error.message);render=null}
     el.hidden=!render;
   }
@@ -767,7 +879,10 @@ const NeonCity = (() => {
       el.addEventListener('webglcontextlost',e=>{e.preventDefault();render=null;el.hidden=true});
       el.addEventListener('webglcontextrestored',activate);activate();
     }
-    if(render)try{render();return true}catch(error){console.warn('Switched to software 3D:',error.message);render=null;document.getElementById('scene3d').hidden=true}
+    const accelerated=render&&(!useFieldPainter||state==='home');
+    const display=document.getElementById('scene3d');
+    if(display.hidden===Boolean(accelerated))display.hidden=!accelerated;
+    if(accelerated)try{render();return true}catch(error){console.warn('Switched to software 3D:',error.message);render=null;document.getElementById('scene3d').hidden=true}
     software||=createSoftwareScene();texturedCat=software.hasPortrait();
     const cw=canvas.clientWidth,ch=canvas.clientHeight;if(!cw||!ch)return true;
     W=Math.max(172,Math.round(H*cw/ch));const scene=sceneFor(cw,ch);

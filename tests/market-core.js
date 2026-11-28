@@ -88,7 +88,7 @@
   delete old.layout;old.floors.length=streetRoute.original;old.foes.length=legacyFoes;
   reset();restoreField();check(player.x===old.player.x&&run.fish===19,'legacy restore');
   level=1;reset();check(!market&&!platforms.some(p=>p.marketWall),'fixture outside night market');
-  start();run.perks.sweep=1;
+  start();delete run.regionVersion;reset();run.perks.sweep=1; // Replay the recorded V1 route from an in-progress legacy expedition.
   const seal=treasures.find(t=>t.type==='seal'),gate=district.exit;
   const px=gate.x+gate.w*.67;
   // Recorded route for the fixed seed. Cross the street, ascend the end bay,

@@ -1,5 +1,5 @@
 'use strict';
-const $=id=>document.getElementById(id),canvas=$('world'),g=canvas.getContext('2d');
+const $=id=>document.getElementById(id),canvas=$('world'),g=canvas.getContext('2d',{willReadFrequently:true});
 const H=224,held=new Set(),dirInput=()=>stickX||(Number(held.has('right'))-Number(held.has('left')));
 let W=448,state='intro',level=0,platforms=[],items=[],motes=[],player,cam=0,clock=0,elapsed=0,checkpoint=0,audioCtx,mute=false,dir=1;
 let records=profile.records,streetRoute;
@@ -11,12 +11,12 @@ function reset(){
  if(!rogue)startClassicCombat();
  streetRoute=installStreetRoute(platforms,level,rogue);
  for(const t of treasures)t.y=Math.min(t.y,platforms[streetSurfaceAt(t.x)].y-12);
- populatePatrols();setupMarket();$('actionNotice').hidden=true;checkpoint=0;elapsed=0;motes=[];dir=rogue&&platforms[0].x>district.width/2?-1:1;respawn();
+ populatePatrols();setupMarket();installGuardian();$('actionNotice').hidden=true;checkpoint=0;elapsed=0;motes=[];dir=rogue&&platforms[0].x>district.width/2?-1:1;respawn();
  $('num').textContent=String(level+1).padStart(2,'0')+' / 08';$('place').textContent=stages[level].name;
  $('surveyBox').hidden=!rogue;$('attack').hidden=false;$('roll').hidden=false;$('roll').setAttribute('aria-disabled','false');$('hint').textContent=rogue?stageTip():stages[level].tip;hud();$('progress').style.width='0%';
 }
 function respawn(){for(const r of platforms)r.crack=-1;const r=platforms[checkpoint];player={x:r.x+25,y:r.y,vx:0,vy:0,jumps:0,ground:true,on:checkpoint,land:0,grace:0,jumpBuffer:0,attackBuffer:0,skip:-1};recoverStreetPosition(player);cam=Math.min(Math.max(0,player.x-W*.45),Math.max(0,worldWidth()-W));camY=rogue?Math.max(0,Math.min(district.height-H,player.y-H*.55)):0}
-function hud(){if(rogue)$('objective').textContent=district.lit===district.required?'灯门已开':'灯芯 '+district.lit+'/'+district.required;$('rack').textContent=rogue?[...mutations.filter(m=>perk(m.key)).map(m=>m.name),...Object.keys(evolutions).filter(hasEvolution).map(id=>evolutions[id].name)].slice(-3).join(' · '):'';$('life').textContent='♥ '+run.hp+'/'+run.max;if(rogue){$('count').textContent=run.fish;return}$('count').textContent=items.filter(i=>i.taken).length+' / '+items.length}
+function hud(){if(rogue)$('objective').textContent=district.lit===district.required?(guardian?.hp>0?'击败守卫':'灯门已开'):'灯芯 '+district.lit+'/'+district.required;$('rack').textContent=rogue?[...mutations.filter(m=>perk(m.key)).map(m=>m.name),...Object.keys(evolutions).filter(hasEvolution).map(id=>evolutions[id].name)].slice(-3).join(' · '):'';$('life').textContent='♥ '+run.hp+'/'+run.max;if(rogue){$('count').textContent=run.fish;return}$('count').textContent=items.filter(i=>i.taken).length+' / '+items.length}
 function modal(mode,label,title,desc,action){state=mode;$('overlay').dataset.mode=mode;clearControls();$('start').hidden=false;$('draft').replaceChildren();$('overlay').hidden=false;$('eyebrow').textContent=label;$('title').textContent=title;$('desc').textContent=desc;$('start').textContent=action}
 function intro(){reset();if(rogue){setRogueIntro();return}const s=stages[level];modal('intro',s.en,s.name,s.tip,'▶　'+(level?'进入关卡':'开始冒险'))}
 function play(){if(state==='home'||$('map').open)return;if(state==='won'||state==='lost'){enterHome(false);return}if(state==='attune'||state==='draft')return;if(state==='finish'){openMap();return}if(state==='clear'){level++;intro();return}state='play';$('overlay').hidden=true;tone(420)}
@@ -186,7 +186,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) pauseOnLeave();
 });
 function itemPos(f){const r=platforms[f.index];const x=r.x+r.w*.5;return {x,y:Math.min(r.y-(f.high||r.type==='H'?43:17),platforms[streetSurfaceAt(x)].y-14)}}
-function complete(){if(rogue){tone(990,.3);$('progress').style.width='100%';if(level===7)finishExpedition(false);else{run.hp=Math.min(run.max,run.hp+1);hud();offerPerks();saveExpedition()}return}const score=items.filter(f=>f.taken).length;records[level]=Math.max(records[level]||0,score);writeSlot();tone(990,.3);$('progress').style.width='100%';
+function complete(){profile.firstClear=true;if(rogue){tone(990,.3);$('progress').style.width='100%';if(level===7)finishExpedition(false);else{run.hp=Math.min(run.max,run.hp+1);hud();offerPerks();saveExpedition()}return}const score=items.filter(f=>f.taken).length;records[level]=Math.max(records[level]||0,score);writeSlot();tone(990,.3);$('progress').style.width='100%';
  if(level===stages.length-1){const total=stages.reduce((n,s)=>n+s.route.length-2,0);modal('finish','JOURNEY COMPLETE','天亮了！','八站全部抵达，各关最佳收集共 '+records.reduce((n,v)=>n+v,0)+' / '+total+' 条小鱼干。','查看旅程')}
  else modal('clear','STAGE CLEAR','抵达终点','本关小鱼干 '+score+' / '+items.length+'　·　下一站 '+stages[level+1].name,'前往下一站')}
 function worldWidth(){return streetRoute.width}
@@ -241,6 +241,11 @@ function streetMotion(p,velocity,dt){
  p.x=next;
 }
 function step(dt){
+ if(guardian?.boss==='eye'&&guardian.hp<=0){
+   guardian.dawn=(guardian.dawn||0)+dt;
+   if(guardian.dawn>=3.4)complete();
+   return;
+ }
  const p=player,move=dirInput();
  if(move)p.hiddenBox=false;
  if(p.noticeTime>0){p.noticeTime-=dt;if(p.noticeTime<=0)$('actionNotice').hidden=true}
@@ -269,7 +274,7 @@ function step(dt){
    if(!wasGround){p.kickTime=p.wallKicks=p.dive=0;p.lastWall=-1;p.dove=p.fromStomp=false;p.bounced=[]}
    const i=landing,r=platforms[i];
    if(!wasGround){p.impactSpeed=p.vy;p.land=.115;burst(p.x,r.y,'#c5b6a8')}
-   p.y=r.y;p.vy=0;p.ground=true;p.jumps=0;p.on=i;p.skip=-1;p.grace=.085;
+   p.y=r.y;p.vy=0;p.ground=true;p.jumps=0;p.on=i;p.skip=-1;p.grace=.085+.012*trainingRank('balance');
    if(r.type==='F'&&checkpoint!==i){checkpoint=i;if(rogue&&run.hp<run.max&&run.fish+(run.rations||0)>=3){
      const used=Math.min(3,run.rations||0);run.rations=(run.rations||0)-used;run.fish-=3-used;run.hp++;hud();
      $('hint').textContent='检查点补给 · 回复 1 颗心'+(used?'，使用 '+used+' 份口粮':'，使用 3 条鱼干');
@@ -282,7 +287,7 @@ function step(dt){
  const hit=platforms.some(r=>r.type==='H'&&Math.abs(p.x-(r.x+r.w*.5))<12&&p.y>r.y-8&&p.y<r.y+10);
  if(hit||p.y>(rogue?district.height:H)+18){if(rogue)takeHit(true);else{respawn();tone(115)}return}
  fight(dt);if(state!=='play')return;
- for(const f of items){const a=itemPos(f);if(!f.taken&&Math.abs(a.x-p.x)<11+(rogue?perk('magnet')*6:0)&&Math.abs(a.y-(p.y-9))<13+(rogue?perk('magnet')*6:0)){f.taken=true;if(rogue)run.fish++;burst(a.x,a.y,'#ffe58d');tone(860);hud()}}
+ for(const f of items){const a=itemPos(f);if(!f.taken&&Math.abs(a.x-p.x)<11+(rogue?pickupBonus():0)&&Math.abs(a.y-(p.y-9))<13+(rogue?pickupBonus():0)){f.taken=true;if(rogue)run.fish++;burst(a.x,a.y,'#ffe58d');tone(860);hud()}}
  const end=rogue?platforms[district.exit.floor]:platforms[streetRoute.original-1];
  const targetX=Math.max(0,Math.min(p.x-W*.45,worldWidth()-W));
  cam+=(targetX-cam)*(1-Math.exp(-14*dt));
@@ -291,7 +296,7 @@ function step(dt){
  motes=motes.filter(q=>q.life>0);for(const q of motes){q.x+=q.vx*dt;q.y+=q.vy*dt;q.vy+=105*dt;q.life-=dt}
  const gateX=end.x+(rogue?end.w*.67:end.w-25);
  const onApproach=p.ground&&Math.abs(p.y-streetTop(gateX,end.y))<.1&&Math.abs(p.x-gateX)<15;
- if((isExit(p.on)||onApproach)&&(rogue?district.lit===district.required&&Math.abs(p.x-(end.x+end.w*.67))<15:p.x>=end.x+end.w-25))complete();
+ if((!guardian||guardian.hp<=0)&&(isExit(p.on)||onApproach)&&(rogue?district.lit===district.required&&Math.abs(p.x-(end.x+end.w*.67))<15:p.x>=end.x+end.w-25))complete();
 }
 $('home').onclick=homeClick;$('toHome').onclick=()=>enterHome();$('homeScreen').onclick=()=>$('fullscreen').click();enterHome(false);
 if(isWeChatEntry())depart();
@@ -301,7 +306,7 @@ function targetReadout(){
  const visible=state==='play'&&e&&clock-lastImpactAt<1.25;
  label.hidden=!visible;
  if(!visible)return;
- let status=e.hp+'/'+e.maxHp+'　'+(e.frozen>0?'冻结':e.stun>0?'硬直':'耐久');
+ let status=Math.ceil(e.hp)+'/'+e.maxHp+'　'+(e.frozen>0?'冻结':e.stun>0?'硬直':'耐久');
  if(e.hp<=0)status='已击毁'+(e.salvaged?'　+'+e.salvaged+' 零件':'');
  const message=chassis[e.kind].name+'　'+['Ⅰ','Ⅱ','Ⅲ'][e.rank-1]+'　'+status;
  if(label.textContent!==message){label.textContent=message;label.style.borderColor=gradeColors[e.rank-1]}
@@ -317,6 +322,6 @@ function frame(t){
    }
    if(state==='play'&&t-lastSaveAt>5000)saveExpedition();
  }
- targetReadout();updateActionNotice();draw();requestAnimationFrame(frame);
+ guardianHud();dawnFrame();targetReadout();updateActionNotice();draw();requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

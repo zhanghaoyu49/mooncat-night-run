@@ -53,6 +53,7 @@ const clawBeats=[
 ];
 function clawBeat(){return clawBeats[Math.max(0,chain-1)]}
 function clawReach(){return clawBeat().reach*(1+.05*trainingRank('reach'))}
+function pickupBonus(){return perk('magnet')*6+2*trainingRank('nose')+3*moduleRank('antenna')}
 function trainingRank(key){return run.training?.[key]||0}
 function resetCombat(){lastMachine=null;hitStop=0;swingHits.clear();rolling=rollWait=chain=chainTime=0;effects=[]}
 function pulse(x,y,r,damage,color){
@@ -85,7 +86,7 @@ function updateEffects(dt){
 function freshRun(){
  const max=profile.owned.includes('heart')?5:4,perks={};
  for(const id of ['claw','magnet'])if(profile.owned.includes(id))perks[id]=1;
- return {seed:Math.floor(Math.random()*4294967295),hp:max,max,fish:0,scrap:0,log:{},module:{id:profile.module||'',rank:profile.workshop?.[profile.module]||0},rations:(profile.training.supply||0)*2,tokens:0,kills:0,perks,training:{...profile.training},stage:0}
+ return {regionVersion:2,seed:Math.floor(Math.random()*4294967295),hp:max,max,fish:0,scrap:0,log:{},module:{id:profile.module||'',rank:profile.workshop?.[profile.module]||0},rations:(profile.training.supply||0)*2+(profile.module==='canteen'?3*(profile.workshop.canteen||0):0),tokens:0,kills:0,perks,training:{...profile.training},stage:0}
 }
 function randomStream(seed){return ()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}}
 let rogue=true,run=profile.expedition||freshRun(),album=profile.album,enemies=[],shots=[],treasures=[],invul=0,swipe=0,cool=0,bladeCool=0,stageRng;
@@ -106,7 +107,8 @@ function populatePatrols(){
   const r=platforms[i];
   if(rogue?(!r.room||['P','F','E'].includes(r.room.mark)):(i===0||isExit(i)||['M','C','F'].includes(r.type)))continue;
   const squad=enemies.filter(e=>e.home===i);
-  const wanted=1+Number(group++%(level<2?3:2)===0||level>=5&&r.room?.mark==='K');
+  const pressLine=rogue&&district.modern&&level===5;
+   const wanted=1+Number(pressLine)+Number(group++%(level<2?3:2)===0||level>=5&&r.room?.mark==='K');
   while(squad.length<wanted){
    const pick=rng();
    const kind=level>=2&&pick>.81&&!squad.some(e=>e.kind==='turret')?'turret':level>0&&pick>.45?'rotor':'rover';
@@ -118,7 +120,7 @@ function populatePatrols(){
     else if((group+j)%3===1)e.kind='saw';
     e.rank=robotRank(level,group,j);e.hp=e.maxHp=robotHull(e.kind,e.rank);
     e.lunge=0;e.aim=1;e.recoil=0;e.stun=0;
-    e.lane=squad.length===1?.5:j===0?.28:.73;e.span=squad.length===1?.28:.16;
+    e.lane=squad.length===1?.5:.28+.45*j/(squad.length-1);e.span=squad.length===1?.28:.16;
     e.x=r.x+r.w*e.lane;e.y=streetTop(e.x,r.y,7)-(e.kind==='rotor'?24:chassis[e.kind].h);e.wind=0;e.rest=0;
   });
  }
@@ -134,7 +136,7 @@ const distressCalls=[
  '广播塔收到了海峡另一端的求救。重启信标，就能把解除封锁的频率传出去。'
 ];
 function journalText(){return '街区广播 · '+distressCalls[level]+'　｜　冲车蓄势时打背后；旋翼俯冲时打顶部；锯轮冲过、重锤落地后反击；哨塔充能时破炮口。　｜　街区藏品 '+album.length+' / 8　·　'+(album.map(i=>relics[i]).join('、')||'沿高架支路寻找紫色徽章')}
-function stageTip(){if(level===0)return '寻找金色灯芯。近墙再跳可蹬墙，踩机器顶盖可借力，空中朝下方敌人挥爪可扑击。纸箱旁下按可藏身。';return isDesktop()?'寻找金色灯芯，点亮青色出口。按 S 或 ↓ 落到下一层。':'寻找金色灯芯，点亮青色出口。拖动方向轴移动，下拉可落到下一层。'}
+function stageTip(){if(level===1)return '沿青砖管井上行，贴近两侧检修立面时再次跳跃可蹬墙。';if(level===3||level===7)return '收齐灯芯，前往出口击败守卫。注意攻击预警，趁核心散热时反击。';if(level===0)return '寻找金色灯芯。近墙再跳可蹬墙，踩机器顶盖可借力，空中朝下方敌人挥爪可扑击。纸箱旁下按可藏身。';return isDesktop()?'寻找金色灯芯，点亮青色出口。按 S 或 ↓ 落到下一层。':'寻找金色灯芯，点亮青色出口。拖动方向轴移动，下拉可落到下一层。'}
 function openingTip(){return isDesktop()?'守城机群已失控。选招式或按 1–3 出击，夺回灯芯，重启街区出口。':'守城机群已失控。选择起手招式，用方向轴追击机器，夺回灯芯并重启出口。'}
 function setRogueIntro(){
  if(!run.attuned){showMutations(true);return}
@@ -154,7 +156,7 @@ function offerPerks(){showMutations(false)}
 function choosePerk(m){
  if(state!=='attune'&&state!=='draft')return;
  const opening=state==='attune';run.perks[m.key]=1;run.attuned=true;
- if(!opening){level++;run.stage=level;delete run.snapshot;reset()}
+ if(!opening){run.regionVersion=2;level++;run.stage=level;delete run.snapshot;reset()}
  state='intro';hud();play();saveExpedition()
 }
 function finishExpedition(dead){
@@ -171,10 +173,11 @@ function takeHit(fall){
   else{respawn();run.hp=run.max;invul=1.5;hud()}
   return;
  }
- if(fall)respawn();invul=1.5;
+ if(fall)respawn();invul=1.5+.12*moduleRank('lining');
 }
 function hitEnemy(e,damage,{style='claw',stagger=.19,facing=0,color='#a8efff'}={}){
  if(e.hp<=0)return;
+ if(e.boss){damage=guardianDamage(e,damage);if(!damage)return}
  lastMachine=e;lastImpactAt=clock;
  const d=facing||Math.sign(e.x-player.x)||1,heavy=style==='heavy';
  e.hp=Math.max(0,e.hp-damage);e.flash=.15;e.damageTime=1.25;
@@ -193,6 +196,7 @@ function hitEnemy(e,damage,{style='claw',stagger=.19,facing=0,color='#a8efff'}={
    const medic=moduleRank('medic');if(medic&&run.kills%(10-2*medic)===0)run.hp=Math.min(run.hp+1,run.max);
  }
  tone(heavy?360:490,.08);hud();
+ if(e.boss)recordGuardian(e);
  if(perk('bloom'))pulse(e.x,e.y,34,1,'#ffc57e');
 }
 function meleeContact(){
@@ -212,7 +216,7 @@ function meleeContact(){
   if(weak){tone(840,.06);marketNotice('弱点命中')}
   if(weak&&chain===3)evolve('frost');
   if(counter)flameCounter(e);
-  hitEnemy(e,1+perk('claw')+Number(chain===3)+Number(weak)+Number(counter)*2,{style:chain===3?'heavy':'claw',facing,
+  hitEnemy(e,1+perk('claw')+Number(chain===3)+Number(weak&&!e.boss)+Number(counter)*2,{style:chain===3?'heavy':'claw',facing,
     stagger:beat.stagger+((weak||counter)?.24:0)+(chain===2&&perk('sweep')?.14:0),color:chain===3?'#ffbe73':'#fff1c4'});
   if(chain===3&&hasEvolution('frost')&&!player.frostUsed){
     player.frostUsed=true;effects.push({kind:'pulse',x:e.x,y:e.y,r:38,life:.32,max:.32,color:'#9ce5ff'});
@@ -230,7 +234,7 @@ function strike(){
  swingDir=rolling>0?rollDir:Math.sign(dirInput())||dir;
  player.hiddenBox=false;player.counterSwing=player.counter>0;player.counter=0;player.frostUsed=player.flameUsed=false;
  startPounce();
- const beat=clawBeat();cool=beat.recovery/(1+perk('haste')*.2);swipe=beat.active;
+ const beat=clawBeat();cool=beat.recovery*(1-.02*trainingRank('rhythm')-.03*moduleRank('capacitor'))/(1+perk('haste')*.2);swipe=beat.active;
  lastClawX=player.x;lastClawY=player.y;swingHits.clear();meleeContact();tone(210+chain*55,.055);
  if(chain===3&&perk('quake'))pulse(player.x+swingDir*12,player.y-5,48,2,'#ffcf87');
  if(bladeCool<=0&&(perk('fan')||perk('returning')||perk('frost'))){
@@ -247,6 +251,7 @@ function fight(dt){
  player.attackBuffer=Math.max(0,player.attackBuffer-dt);
  for(const e of enemies){
    if(e.hp<=0)continue;
+   if(e.boss){updateGuardian(e,dt);if(state!=='play')return;continue}
    e.flash=Math.max(0,e.flash-dt);e.exposed=Math.max(0,(e.exposed||0)-dt);
    if(e.frozen>0){e.frozen-=dt;continue}
    const r=platforms[e.home],spec=chassis[e.kind],speed=spec.speed,stunned=e.stun>0;
@@ -294,9 +299,12 @@ function fight(dt){
    else for(const e of enemies){if(e.hp>0&&!b.hits.has(e)&&Math.abs(b.x-e.x)<10&&Math.abs(b.y-e.y)<10){b.hits.add(e);hitEnemy(e,b.kind==='mirror'?2:1,{style:'bolt',facing:Math.sign(b.v),color:perk('frost')?'#a4dfff':'#7ff7d4'});if(b.kind==='moon'&&perk('frost'))e.frozen=.88;if(!(b.kind==='moon'&&perk('returning'))&&b.hits.size>perk('pierce')){b.life=0;break}}}
  }
  shots=shots.filter(b=>b.life>0);
- for(const t of treasures){if(t.taken||Math.hypot(player.x-t.x,player.y-9-t.y)>14+perk('magnet')*6)continue;t.taken=true;
+ for(const t of treasures){if(t.taken||Math.hypot(player.x-t.x,player.y-9-t.y)>14+pickupBonus())continue;t.taken=true;
    if(t.type==='seal'){district.lit++;t.room.collected=true;if(district.lit===district.required)tone(1240,.2)}
-   else if(t.type==='relic'){run.tokens=(run.tokens||0)+1;if(!album.includes(level))album.push(level);$('hint').textContent='图鉴已收录 · '+relics[level]}
+   else if(t.type==='relic'||t.type==='souvenir'){
+     const piece=level*4+(t.piece||0);
+     if(!profile.keepsakes.includes(piece))profile.keepsakes.push(piece);
+     run.tokens=(run.tokens||0)+1;if(t.type==='relic'&&!album.includes(level))album.push(level);$('hint').textContent='图鉴已收录 · '+keepsakes[level][t.piece||0]}
    else{run.fish+=3;$('hint').textContent='打开补给箱 · 获得 3 条鱼干'}
    burst(t.x,t.y,'#ead0ff');tone(970);hud()
  }

@@ -272,6 +272,7 @@ function buildScenery({box,ball,part,beam,sign}){
     for(const offset of [18,88])box(x+offset,road-.12,-10,18,.16,1.1,'#ada688');
     box(x+lot*.44,road-.1,10,10,.18,4,'#475553');
     for(let j=-4;j<=4;j+=2)box(x+lot*.44+j,road-.21,10,.6,.1,3.4,'#95a09a');
+    if(stage>1)return;
     box(m,road-h/2,z-16,w,h,33,'#838979',4,0,0,0,0,industrial?7:5);
     box(m,road+43,z-12,w,86,24,'#606b62',4,0,0,0,0,1);
     box(m,road-h,z,w+3,2.7,10,'#75786c',.54);

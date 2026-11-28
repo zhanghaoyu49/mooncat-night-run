@@ -18,8 +18,9 @@ function createSoftwareScene(){
   unitMeshes.pad=unitMeshes.box;unitMeshes.shade=unitMeshes.tube;
   const color=(c,l)=>'rgb('+c.map(x=>Math.round(Math.min(255,x*l*255))).join(',')+')';
   const tone=(c)=>[0,1,2].map(i=>parseInt(c.slice(1+i*2,3+i*2),16)/255);
-  let surface,lastStatic='';
+  let surface,lastStatic='',anchorX=0,anchorY=0;
   const atlas=new Image();atlas.onload=()=>{lastStatic=''};atlas.src=$('scene3d').dataset.shops;
+  const regionAtlas=new Image();regionAtlas.onload=()=>{lastStatic=''};regionAtlas.src=$('scene3d').dataset.regions;
   const loftAtlas=new Image();loftAtlas.onload=()=>{lastStatic=''};loftAtlas.src=$('scene3d').dataset.loft;
   const portrait=new Image();let restingFace;
   portrait.onload=()=>{
@@ -43,15 +44,15 @@ function createSoftwareScene(){
     ctx.drawImage(FelineRig.blink<.4?restingFace:portrait,0,0,1,1);ctx.restore();
   }
   const render=function(scene,showCat,cw,ch){
-    const {camera,front,visible,indoors}=scene,scale=Math.min(1,680/cw,410/ch);
+    const {camera,front,visible,indoors}=scene,scale=Math.min(1,(indoors?680:560)/cw,410/ch);
     const width=Math.round(cw*scale),height=Math.round(ch*scale);
     if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height}
     const project=(x,y,z)=>[(.5+(x-camera[0]-.13*z)/(camera[2]*(1-z/610)))*width,(.5+(y-camera[1]+.23*z)/(camera[3]*(1-z/610)))*height,z];
     function paint(context,batches,withCat){
-      const polys=[];
+      const polys=[],margin=withCat?0:32;
       function polygon(pts,c,l,tile=-1,uv=null){
         const z=pts.reduce((v,p)=>v+p[2],0)/pts.length;
-        if(pts.every(p=>p[0]<0)||pts.every(p=>p[0]>width)||pts.every(p=>p[1]<0)||pts.every(p=>p[1]>height))return;
+        if(pts.every(p=>p[0]<-margin)||pts.every(p=>p[0]>width+margin)||pts.every(p=>p[1]<-margin)||pts.every(p=>p[1]>height+margin))return;
         polys.push([z,pts,color(c,l),tile,uv]);
       }
       for(const data of batches)for(const name of Object.keys(unitMeshes)){
@@ -59,7 +60,7 @@ function createSoftwareScene(){
         for(let k=0;k<rows.length;k+=20){
           const trans=(x,y,z)=>project(rows[k+3]+rows[k]*x+rows[k+4]*y+rows[k+8]*z,rows[k+7]+rows[k+1]*x+rows[k+5]*y+rows[k+9]*z,rows[k+11]+rows[k+2]*x+rows[k+6]*y+rows[k+10]*z);
           const pts=shape.points.map(p=>trans(...p)),c=[rows[k+12],rows[k+13],rows[k+14]];
-          shape.faces.forEach((face,i)=>polygon(face.map(j=>pts[j]),c,.51+.08*(i%5)+Math.min(.8,rows[k+15]),name==='box'&&i===0&&rows[k+16]===8?rows[k+17]:name==='box'&&rows[k+16]===9&&(i===0||i===4)?4+rows[k+17]:-1));
+          shape.faces.forEach((face,i)=>polygon(face.map(j=>pts[j]),c,.51+.08*(i%5)+Math.min(.8,rows[k+15]),name==='box'&&i===0&&rows[k+16]===12?8+rows[k+17]:name==='box'&&i===0&&rows[k+16]===8?rows[k+17]:name==='box'&&rows[k+16]===9&&(i===0||i===4)?4+rows[k+17]:-1));
           if(rows[k+16]===6){
             for(let row=1;row<12;row++)for(let col=1;col<6;col++){
               if((row*7+col*3+k)%5>2)continue;
@@ -94,21 +95,27 @@ function createSoftwareScene(){
       polys.sort((a,b)=>a[0]-b[0]);
       for(const [,points,fill,tile,uv] of polys){context.fillStyle=fill;context.beginPath();context.moveTo(points[0][0],points[0][1]);for(let i=1;i<points.length;i++)context.lineTo(points[i][0],points[i][1]);context.closePath();context.fill();
         if(uv)paintFace(context,points,uv);
-        const sheet=tile>=4?loftAtlas:atlas;
+        const sheet=tile>=8?regionAtlas:tile>=4?loftAtlas:atlas;
         if(tile>=0&&sheet.naturalWidth){
-          const [a,b,,d]=points,sw=sheet.width/2,sh=sheet.height/2;
+          const [a,b,,d]=points,sw=sheet.width/2,sh=sheet.height/(tile>=8?4:2);
           context.save();context.clip();context.transform(b[0]-a[0],b[1]-a[1],d[0]-a[0],d[1]-a[1],a[0],a[1]);
-          context.globalAlpha=.81;context.drawImage(sheet,(tile%2)*sw,Math.floor(tile%4/2)*sh,sw,sh,0,0,1,1);context.restore();
+          context.globalAlpha=.81;context.drawImage(sheet,(tile%2)*sw,Math.floor((tile>=8?tile-8:tile%4)/2)*sh,sw,sh,0,0,1,1);context.restore();
         }
       }
     }
-    const key=[width,height,indoors,level,...camera,platforms[0]?.x,rogue,run.seed].join('/');
-    if(key!==lastStatic){
-      surface||=document.createElement('canvas');surface.width=width;surface.height=height;
-      const c=surface.getContext('2d'),sky=c.createLinearGradient(0,0,0,height);sky.addColorStop(0,'#13212c');sky.addColorStop(1,'#526670');c.fillStyle=sky;c.fillRect(0,0,width,height);
-      paint(c,visible.map(v=>v.data),false);lastStatic=key;
+    // Keep the static environment in a padded buffer while the camera pans.
+    // Feet and landing tops share Z=0, so translate that plane at its exact screen speed.
+    const key=[width,height,indoors,level,camera[2],camera[3],platforms[0]?.x,rogue,run.seed].join('/');
+    let dx=(anchorX-camera[0])*width/camera[2],dy=(anchorY-camera[1])*height/camera[3];
+    if(key!==lastStatic||Math.abs(dx)>13||Math.abs(dy)>9){
+      anchorX=camera[0];anchorY=camera[1];dx=dy=0;
+      surface||=document.createElement('canvas');
+      surface.width=width+64;surface.height=height+64;
+      const c=surface.getContext('2d',{willReadFrequently:true}),sky=c.createLinearGradient(0,0,0,height);
+      sky.addColorStop(0,'#13212c');sky.addColorStop(1,'#526670');c.fillStyle=sky;c.fillRect(0,0,surface.width,surface.height);
+      c.translate(32,32);paint(c,visible.map(v=>v.data),false);lastStatic=key;
     }
-    g.drawImage(surface,0,0);paint(g,[front],showCat);if(!indoors&&rogue)paintSurvey();
+    g.drawImage(surface,Math.round(dx)-32,Math.round(dy)-32);paint(g,[front],showCat);if(!indoors&&rogue)paintSurvey();
   };
   render.hasPortrait=()=>Boolean(restingFace)&&appearance('skin')==='ginger';
   return render;

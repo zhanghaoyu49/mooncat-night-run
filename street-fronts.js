@@ -25,6 +25,7 @@ function installStreetRoute(floors,stage,expedition){
       }
     }
     if(r.type==='M'||r.type==='C')continue;
+    if((expedition?district.modern&&r.room?.mark==='E':r===end)&&[3,7].includes(stage))continue;
     const {darkLane,cx,storefrontWidth}=shopLayout(r,stage);
     const y=r.storeyY=r.streetLevel?roadY:r.y;
     const surfaces=[];
@@ -137,7 +138,45 @@ function buildStreetFronts({box,ball,part,beam,sign}){
     for(let j=0;j<3;j++)cable([x,y-53-j*4,rear-j*16],[x+w,y-50-j*4,rear-j*16],5+j*.6,iron,.28);
     for(let j=0;j<2;j++)slab(x+6+j*3,y-8,rear-32,2,16,8,'#a4a78f',7);
   }
+  function vistaBay(r,stage){
+    const x=r.x,y=r.storeyY??r.y,w=r.w,c=x+w*.5,z=-59;
+    // The horizon is continuous behind these open bays; only the local trusses
+    // and real landings interrupt the view as the camera moves.
+    beam(x+2,y,-40,x+2,y-61,-40,1.1,iron);
+    beam(x+w-2,y,-40,x+w-2,y-61,-40,1.1,iron);
+    for(const p of r.landings||[]){
+      const h=p.site==='shopAwning'?1.85:p.site==='shopCounter'?1.5:10;
+      slab(p.x+p.w/2,p.y+h/2,-12,p.w,h,32,zinc,7);
+      for(const k of [.15,.85])beam(p.x+p.w*k,p.y+h,-7,p.x+p.w*k,p.y+h+12,z+1,.8,iron);
+    }
+    if(stage===0){for(let i=0;i<5;i++)lantern(x+w*(.15+.17*i),y-47,-29)}
+    if(stage===1||stage===6){
+      for(const dx of [5,10])beam(x+dx,y-72,-31,x+dx,y+3,-31,stage===6?1.8:1,stage===6?'#acdbdf':'#71938a');
+      for(let j=0;j<5;j++)box(x+7,y-9-j*13,-29,10,.9,1.3,iron);
+      if(stage===6)for(let j=0;j<7;j++)part('cone',x+12+j*4,y-62+j%2,-28,2.3,8+j%4,2.3,'#b9edff',.4,0,Math.PI);
+    }else if(stage===2){
+      for(const px of [x+3,x+w-3]){beam(px,y,-28,px,y-45,-28,.9,zinc);beam(px,y-45,-28,c,y-65,-33,.9,zinc)}
+      for(let j=0;j<5;j++){const px=c-12+j*6;part('tube',px,y-3,-19,5,6,5,umber);ball(px,y-10,-19,7,10+j%3,5,j%2?'#779748':'#52846f')}
+    }else if(stage===3){
+      for(let j=0;j<4;j++){const px=x+12+j*12;slab(px,y-7,-24,11,14,15,j%2?'#898056':'#8d5047',7)}
+      beam(x+8,y-48,-26,x+w-9,y-48,-26,1.9,'#c59d5c');beam(c,y-47,-26,c,y-27,-26,.5,iron);
+    }else if(stage===4){
+      for(const side of [-1,1])for(let j=0;j<5;j++)part('pad',c+side*(w*.48-j*2.7),y-39,-28-j*.7,4.5,66-j*3,4,j%2?'#862d42':'#651c33');
+      slab(c+12,y-7,-22,13,8,8,iron,7);
+      for(const off of [8,17])part('tube',c+off,y-15,-22,8,2,8,zinc,.5,0,0,0,Math.PI/2);
+    }else if(stage===5){
+      for(let j=0;j<4;j++){const px=x+w*(.17+.19*j);
+        part('tube',px,y-9,-24,17,14,17,j%2?'#bfa984':'#e1d0a5',.35,0,0,0,Math.PI/2);
+        ball(px,y-9,-16.6,4,4,.8,iron)}
+      beam(x+4,y-20,-23,x+w-6,y-20,-23,.9,umber);
+    }else if(stage===7){
+      for(const side of [-1,1])beam(c+side*16,y,-25,c+side*4,y-58,-25,1,zinc);
+      for(let j=0;j<4;j++)beam(c-14+j*2,y-6-j*12,-25,c+12-j*2,y-18-j*12,-25,.68,zinc);
+      ball(c,y-60,-25,3.4,3.4,3.4,'#ff725e',.3,1.5);
+    }
+  }
   function storefront(r,stage){
+    if(stage>1||r.frontage%3===1){vistaBay(r,stage);return}
     const x=r.x,y=r.storeyY??r.y,w=r.w,m=x+w/2,k=r.frontage, rear=-34;
     const {darkLane,openBay,faceW,faceX,storefrontWidth,cx}=shopLayout(r,stage);
     // The upper rear wall meets the next storey. Narrow reveals between

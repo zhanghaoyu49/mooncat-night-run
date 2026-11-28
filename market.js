@@ -19,6 +19,17 @@ function marketNotice(message){
 }
 function setupMarket(){
  market=null;
+ if(level===1&&rogue&&district.modern){
+   streetRoute.climbWalls=[];
+   for(const room of district.rooms.filter(r=>r.mark==='F'||r.mark==='P')){
+     for(const side of [-1,1]){
+       const x=room.x+room.w*.5+side*31-3;
+       const i=platforms.length;
+       platforms.push({x,base:x,y:room.y-68,w:6,underside:room.y-21,alleyWall:true,site:'brickPier',type:'U',crack:-1});
+       streetRoute.climbWalls.push(i);streetRoute.overhangs.push(i);
+     }
+   }
+ }
  if(level!==0)return;
  const start=platforms[0],awning=start.landings?.find(r=>r.site==='shopAwning');
  const center=awning?awning.x+awning.w/2:start.x+start.w*.50;
@@ -65,8 +76,8 @@ function toggleCarton(){
 }
 function wallKick(){
  const p=player;
- if(!market||p.ground||rolling>0||(p.wallKicks||0)>=4)return false;
- for(const i of market.walls){
+ if(p.ground||rolling>0||(p.wallKicks||0)>=4)return false;
+ for(const i of market?.walls||streetRoute.climbWalls||[]){
    const r=platforms[i];
    if(p.y<=r.y+2||p.y-14>=r.underside||p.lastWall===i)continue;
    const direction=p.x<r.x?-1:1;
@@ -118,7 +129,7 @@ function robotLanding(p,prev,landing){
  const index=enemies.indexOf(first),dive=p.dive>0;
  if(dive&&p.fromStomp)evolve('hunter');
  if(dive)flameCounter(first);
- hitEnemy(first,dive?3+(p.counterSwing?2:0):1,{style:dive?'heavy':'stomp',stagger:dive?.55:.27,color:dive?'#ffc382':'#acefe1'});
+ hitEnemy(first,dive?3+moduleRank('gravity')+(p.counterSwing?2:0):1,{style:dive?'heavy':'stomp',stagger:dive?.55:.27,color:dive?'#ffc382':'#acefe1'});
  if(dive&&hasEvolution('hunter'))pulse(p.x,top,26,1,'#bbf2db');
  p.y=top;p.vy=dive?-65:hasEvolution('hunter')?-184:-160;
  p.fromStomp=!dive;p.dive=0;p.kickTime=0;p.jumps=Math.max(1,p.jumps);p.ground=false;p.on=-1;
@@ -169,6 +180,7 @@ function flameCounter(e){
    {kind:'shade',x:e.x,y:e.y,life:.33,max:.33,color:'#ff975c'});
 }
 function weakPoint(e){
+ if(e.boss)return e.mode==='open'&&(e.boss==='eye'||(player.x-e.x)*e.aim<0);
  if(e.kind==='rotor')return e.lunge>0&&player.y<e.y+3;
  if(e.kind==='rover')return (e.wind>0||e.lunge>0)&&(player.x-e.x)*e.aim<0;
  if(e.kind==='saw')return e.exposed>0;

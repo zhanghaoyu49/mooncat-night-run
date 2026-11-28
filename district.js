@@ -1,6 +1,6 @@
 // Each occupied cell is a traversable chamber. Vertical neighbours share a
 // stairwell; horizontal neighbours are joined by a short, jumpable street.
-const districts = [
+const legacyDistricts = [
   [' R.K', ' .F.', 'P..E'],
   ['K..R ', '.F..E', 'P... '],
   ['  R.E', 'K.F..', '. .. ', 'P..K '],
@@ -10,23 +10,47 @@ const districts = [
   ['E.. R.', '. .K..', 'K.F. .', 'P.....'],
   ['K.. ..E', '..F.. .', '. R..K.', 'P..... ']
 ];
-const roomWidth=154, roomHeight=82;
+// The bay spacing, vertical pitch and access pattern are specific to each district.
+const districts=[
+ ['   RE','  K. ',' KF. ','P..  '],
+ ['KR E','.. K',' F..','K. .','P.. '],
+ [' R.   KE',' ..   ..',' K.F... ','P..  .. '],
+ ['  R.  K.   ',' ...  ..  K','P..K.F....E'],
+ ['  R  ',' KFK ','P...E'],
+ [' K.   R.   K',' .... ... ..','P..F.......E'],
+ ['P.R ',' ..K',' KF.',' .. ','K.. ',' .E '],
+ ['  E ',' K..',' .R ',' ..K',' F. ',' .. ','K.. ','P.  ']
+];
+// A stall, courtyard, printing line and loading apron have different footprints.
+const bayWidths=[
+ [134,172,145,188,148], [116,154,128,161], [188,223,166,243,182,226,165,181],
+ [224,340,237,290,351,246,304,252,327,286,212], [128,146,264,146,132],
+ [221,274,190,247,302,211,284,187,276,221,263,193], [148,192,139,168], [136,209,218,151]
+];
+const storeys=[63,86,80,65,68,64,88,82];
+let roomWidth=154,roomHeight=82;
 let district=null, camY=0;
 function buildDistrict(){
-  const rows=districts[level], cols=Math.max(...rows.map(row=>row.length));
+  const modern=typeof run==='undefined'||run.regionVersion===2;
+  roomHeight=modern?storeys[level]:82;
+  const rows=(modern?districts:legacyDistricts)[level], cols=Math.max(...rows.map(row=>row.length));
   const mirror=stageRng()<.5, rooms=[], floors=[], fish=[];
+  const widths=modern?bayWidths[level].slice():Array(cols).fill(154);
+  if(mirror)widths.reverse();
+  const edges=[0];for(const width of widths)edges.push(edges[edges.length-1]+width);
+  roomWidth=edges[cols]/cols;
   rows.forEach((line,row)=>Array.from(line).forEach((mark,col)=>{
     if(mark===' ')return;
     const column=mirror?cols-1-col:col;
-    const x=column*roomWidth+5+Math.floor(stageRng()*6), y=74+row*roomHeight;
-    const w=roomWidth-22-Math.floor(stageRng()*8);
+    const x=edges[column]+5+Math.floor(stageRng()*6), y=74+row*roomHeight;
+    const w=widths[column]-22-Math.floor(stageRng()*8);
     rooms.push({column,row,mark,x,y,w});
   }));
   // Spawn is index zero and the exit is last, matching checkpoint semantics.
   const place=room=>room.mark==='P'?-1:room.mark==='E'?1:0;
   rooms.sort((a,b)=>place(a)-place(b));
-  district={rooms,cols,rows:rows.length,width:cols*roomWidth,height:rows.length*roomHeight+58,
-    required:rooms.filter(r=>r.mark==='K').length,lit:0};
+  district={rooms,cols,edges,rows:rows.length,width:edges[cols],height:74+(rows.length-1)*roomHeight+66,
+    modern,required:rooms.filter(r=>r.mark==='K').length,lit:0};
   for(const room of rooms){
     const {x,y,w,mark,row,column}=room;
     const index=floors.length;
@@ -47,13 +71,22 @@ function buildDistrict(){
     if(!rooms.some(r=>r.column===column&&r.row===row-1))continue;
     const flip=stageRng()<.5;
     for(let j=1;j<=2;j++){
-      const base=x+((j===1)===flip?18:w-62);
-      const type=j===2&&level>=3&&stageRng()<.22?'M':'U';
+      const base=modern?x+w/2+((j===1)===flip?-40:-7):x+((j===1)===flip?18:w-62);
+      const type=j===2&&level>=3&&stageRng()<.22&&(!modern||level===5)?'M':'U';
       floors.push({base,x:base,y:y-j*roomHeight/3,w:48,type,crack:-1,host:room,hostStep:j});
     }
   }
   // The exit can have a stairwell above it, so resolve its index explicitly.
   district.exit=rooms.find(r=>r.mark==='E');
+  if(modern){
+    const relic=treasures.find(t=>t.type==='relic');
+    if(relic)relic.piece=0;
+    const candidates=rooms.filter(r=>r.mark==='.'||r.mark==='K');
+    for(let piece=1;piece<4;piece++){
+      const room=candidates[Math.floor((piece-.5)*candidates.length/3)];
+      treasures.push({type:'souvenir',piece,x:room.x+room.w*.21,y:room.y-13,taken:false});
+    }
+  }
   return {platforms:floors,items:fish};
 }
 function isExit(index){return rogue?index===district.exit.floor:index===streetRoute.original-1}
@@ -117,6 +150,7 @@ function paintSurvey(){
       ctx.fillRect(x+4,y+1,4,4);
     }
   }
-  const x=ox+(player.x/roomWidth)*cw,y=oy+((player.y-74)/roomHeight)*ch+3;
+  const col=Math.max(0,district.edges.findIndex((right,i)=>i>0&&player.x<right)-1);
+  const x=ox+(col+(player.x-district.edges[col])/(district.edges[col+1]-district.edges[col]))*cw,y=oy+((player.y-74)/roomHeight)*ch+3;
   ctx.fillStyle='#fff';ctx.fillRect(Math.round(x)-1,Math.round(y)-1,3,3);
 }

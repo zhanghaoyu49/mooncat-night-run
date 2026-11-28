@@ -15,7 +15,7 @@ function buildStage(index){
   let x=0;
   Array.from(s.route).forEach((type,i)=>{
     const last=i===s.route.length-1;
-    const w=i===0?150:last?136:type==='H'?174:type==='M'?65:type==='C'?66:104+(i*17%30);
+    const w=i===0?150:last&&[3,7].includes(index)?212:last?136:type==='H'?174:type==='M'?65:type==='C'?66:104+(i*17%30);
     platforms.push({type,base:x,x,y:s.heights[i],w,crack:-1});
     if(i>0&&!last)items.push({index:i,high:i%4===2, taken:false});
     x+=w+(s.gaps[i]||0);
