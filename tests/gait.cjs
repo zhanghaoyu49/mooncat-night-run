@@ -106,3 +106,27 @@ vm.runInContext(`
   }
 `,scope);
 console.log('Both skinned meshes stay inside floor and overhead clearances throughout a roll.');
+
+// A fuller haunch must clear the boards as the pelvis lowers to sit or sleep.
+vm.runInContext(`
+  rolling=0;
+  for(const low of [true,false]){
+    const v=readCatSurface(low).vertices, m=FelineRig.mats;
+    for(const habit of ['sit','groom','sleep','dig','bury']){
+      const cat={x:0,y:0,z:0,ground:true,vx:0,vy:0,yaw:0,habit,intensity:1};
+      for(let frame=0;frame<36;frame++){
+        clock+=1/30;
+        FelineRig.update(cat,true);
+        for(let i=0;i<v.length;i+=14){
+          let y=0;
+          for(let j=0;j<4;j++){
+            const b=16*v[i+6+j];
+            y+=v[i+10+j]*(m[b+1]*v[i]+m[b+5]*v[i+1]+m[b+9]*v[i+2]+m[b+13]);
+          }
+          if(!Number.isFinite(y)||y>.035)throw Error(habit+' intersects the loft floor at frame '+frame);
+        }
+      }
+    }
+  }
+`,scope);
+console.log('Seated, grooming, sleeping and digging poses clear the loft floor on both meshes.');

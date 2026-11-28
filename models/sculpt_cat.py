@@ -67,23 +67,36 @@ def sculpt_leg(ids, joints, profile):
 joint((-6,-10,0),(-1,-10.7,0));joint((-1,-10.7,0),(4.4,-11,0))
 joint((4.4,-11,0),(7.5,-14.2,0));joint((7.5,-14.2,0),(11,-14.2,0))
 # Rounded flanks, a full chest and broad whisker pads give this cat its cobby silhouette.
-oval(0,(-6,-9.65,0),(4.85,4.03,3.72),-.09)
-oval(0,(-2.5,-10.25,0),(5.5,3.73,3.54))
-oval(1,(1.55,-10.15,0),(5.8,4.15,3.67),.06)
-oval(1,(4.1,-9.9,0),(3.05,3.9,3.31),-.15)
-oval(2,(5.7,-12.05,0),(4.4,2.90,3.02),-.59)
-oval(3,(8.42,-14.46,0),(3.60,3.38,3.62),-.02)
-oval(3,(9.4,-13.18,0),(2.67,2.00,2.83))
+oval(0,(-6,-9.65,0),(4.62,4.28,3.97),-.09)
+oval(0,(-2.5,-10.25,0),(5.15,4.14,3.88))
+oval(1,(1.55,-10.15,0),(5.44,4.40,3.88),.06)
+oval(1,(4.1,-9.9,0),(3.19,4.22,3.57),-.15)
+oval(2,(5.7,-12.05,0),(4.05,3.25,3.39),-.59)
+oval(3,(8.42,-14.46,0),(3.52,3.69,4.00),-.02)
+oval(3,(9.4,-13.18,0),(2.55,2.22,3.12))
 oval(3,(10.39,-14.32,0),(1.8,1.32,1.68),.12)
 oval(3,(10.61,-12.72,0),(1.58,.90,1.48))
 for s in [-1,1]:
-    oval(3,(8.76,-13.57,s*2.14),(2.36,2.08,1.49),-.04)
+    oval(3,(8.76,-13.57,s*2.14),(2.46,2.24,1.78),-.04)
     oval(3,(11.00,-13.65,s*.91),(1.36,1.04,1.11))
-    # Pinnae are thick at the roots, thin and slightly backswept at the tips.
-    points=[(6.9,-15.55,s*1.2),(9.64,-16.1,s*1.12),(8.97,-16.05,s*3.37),(6.49,-15.94,s*3.21),(7.32,-19.91,s*3.29)]
-    mesh=bpy.data.meshes.new('pinna');mesh.from_pydata(points,[],[(0,1,2,3),(0,4,1),(1,4,2),(2,4,3),(3,4,0)]);mesh.update()
-    ear=bpy.data.objects.new('pinna',mesh);bpy.context.collection.objects.link(ear)
-    samples.extend((Vector(v),3) for v in points)
+    # Fold the pinna forward and outward over the temple. Each section
+    # narrows from the embedded root to the soft overhanging rim.
+    sections=[(7.16,-16.53,2.45,1.03,.57),(7.44,-17.32,2.56,1.18,.62),
+              (8.04,-17.62,2.79,1.14,.55),(8.65,-17.38,3.01,.94,.44),
+              (9.12,-16.96,3.23,.68,.32),(9.46,-16.61,3.34,.23,.16)]
+    vertices=[];faces=[];sides=18
+    for j,(x,y,z,width,thickness) in enumerate(sections):
+        for k in range(sides):
+            a=math.tau*k/sides
+            vertices.append((x,y+thickness*math.sin(a),s*(z+width*math.cos(a))))
+            if j:
+                n=(k+1)%sides
+                faces.append(((j-1)*sides+k,(j-1)*sides+n,j*sides+n,j*sides+k))
+    last=(len(sections)-1)*sides
+    faces.extend([tuple(reversed(range(sides))),tuple(range(last,last+sides))])
+    mesh=bpy.data.meshes.new('Folded ear');mesh.from_pydata(vertices,[],faces);mesh.update()
+    ear=bpy.data.objects.new('Folded ear',mesh);bpy.context.collection.objects.link(ear)
+    samples.extend((Vector(v),3) for v in vertices)
 for z in [-2.05,2.05]:
     for hind in [True,False]:
         x=-6.1 if hind else 4.15
@@ -93,24 +106,27 @@ for z in [-2.05,2.05]:
         ids=[joint(a,b) for a,b in zip([hip,knee,hock,foot],[knee,hock,foot,toe])]
         if hind:
             # Full high haunch, slim lower thigh and a visible hock break.
-            oval(ids[0],(x-.18,-9.04,z),(2.28,3.02,1.24),-.24)
+            oval(ids[0],(x-.18,-9.04,z),(2.36,3.12,1.36),-.24)
             profile=[(0,0,1.60,1.14),(0,.41,1.51,1.07),(0,.78,1.10,.85),
                      (1,0,.90,.71),(1,.35,.98,.68),(1,.76,.64,.51),
                      (2,0,.61,.50),(2,.36,.48,.41),(2,.78,.43,.39),(2,1,.49,.46)]
         else:
             # The forearm tapers into a fine carpus just above the paw.
-            oval(ids[0],(x-.07,-9.15,z),(1.54,2.79,1.14),.09)
+            oval(ids[0],(x-.07,-9.15,z),(1.64,2.86,1.21),.09)
             profile=[(0,0,1.29,1.02),(0,.47,1.12,.86),(0,.81,.92,.72),
                      (1,0,.80,.65),(1,.29,.83,.63),(1,.72,.62,.49),
                      (2,0,.51,.44),(2,.48,.45,.40),(2,.84,.42,.39),(2,1,.49,.46)]
+        # Plush lower legs keep a continuous taper into the white paws.
+        profile=[(bone,t,depth*(1.09 if bone else 1),width*(1.13 if bone else 1))
+                 for bone,t,depth,width in profile]
         sculpt_leg(ids, [hip,knee,hock,foot], profile)
-        oval(ids[3],(foot[0]+.47,-.69,z),(1.16,.65,.81))
+        oval(ids[3],(foot[0]+.47,-.69,z),(1.18,.66,.87))
         for n in [-1,0,1]:
             oval(ids[3],(toe[0]-.23-.17*abs(n),-.40,z+n*.36),(.58,.38,.36))
 a=(-9.25,-10.25,0)
 for j in range(8):
-    c=(a[0]-1.95,a[1]-.38-j*.062,.17*math.sin(j*.4))
-    b=joint(a,c);r=1.23-j*.073
+    c=(a[0]-1.76,a[1]-.38-j*.062,.17*math.sin(j*.4))
+    b=joint(a,c);r=1.48-j*.055
     tube(b,a,c,r,r-.065);oval(b,c,(r-.055,)*3);a=c
 bpy.ops.object.select_all(action='SELECT')
 bpy.context.view_layer.objects.active=bpy.context.selected_objects[0]

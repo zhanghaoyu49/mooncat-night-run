@@ -82,7 +82,10 @@ function createSoftwareScene(){
         }
         for(let i=0;i<cat.indices.length;i+=3){
           const ids=cat.indices.subarray(i,i+3),k=ids[0]*14;
-          const shade=v[k+1]>-2.4||v[k]>11?1:Math.sin(v[k]*2.4+v[k+1]*.8)>.6?2:0;
+          const x=v[k],y=v[k+1],z=v[k+2];
+          const white=y>-2.4 || (x>3 && y>-10) || (y>-6 && Math.abs(z)<2.8);
+          const marking=x< -10?Math.cos((x+11)*2.65):Math.cos((Math.hypot((x+3.2)*.64,(y+9.4)*.78+.58*Math.sin(x*.67))+.46*Math.sin(y*.88+x*.32))*2.85);
+          const shade=white?1:x< -22.45||marking>.54?2:0;
           const face=render.hasPortrait()&&v[k]>8.65&&v[k+3]>.1&&v[k+1]>-18.1&&v[k+1]<-11.7;
           const uv=face?Array.from(ids,j=>{const n=j*14,z=v[n+2];return [.503+z*(.061+.011*Math.abs(z)),.465+(v[n+1]+15.36)*.109]}):null;
           polygon(Array.from(ids,j=>transformed[j]),palette[shade],.81-.18*v[k+4]+.08*v[k+5],-1,uv);

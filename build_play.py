@@ -13,6 +13,6 @@ def script(match):
     return '<script>\n'+source+'\n</script>'
 page=page.replace('./icon-192.png',asset('icon-192.png','image/png'))
 page=page.replace('src="wechat-qr.png"', 'src="'+asset('wechat-qr.png','image/png')+'"')
-for name in ('surfaces.webp','loft-textiles.webp','alley-surfaces.webp','shopfronts.webp','apricot.webp'):
+for name in ('surfaces.webp','loft-textiles.webp','alley-surfaces.webp','shopfronts.webp','silver-fold.webp'):
     page=page.replace('="'+name+'"','="'+asset(name,'image/webp')+'"')
 (root/'play.html').write_text(re.sub(r'<script src="([^"]+)"></script>',script,page))

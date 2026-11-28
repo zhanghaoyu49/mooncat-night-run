@@ -45,7 +45,7 @@ const goods=[
   {id:'heart',type:'buff',name:'护心项圈',desc:'每次出发多一颗生命。',fish:8},
   {id:'magnet',type:'buff',name:'寻物铃',desc:'扩大鱼干与街区藏品的拾取范围。',fish:5,tokens:1},
   {id:'claw',type:'buff',name:'磨爪石',desc:'每次出发，爪击伤害加一。',fish:12,tokens:1},
-  {id:'ginger',type:'skin',name:'杏橘短毛',desc:'杏橘色细斑纹，浅奶油色下巴。',color:'#e6ae70'},
+  {id:'ginger',type:'skin',name:'银虎斑折耳',desc:'银灰回纹、白胸白爪，琥珀眼和贴头的小折耳。',color:'#c6c4c2'},
   {id:'ink',type:'skin',name:'夜墨',desc:'炭黑毛色，银灰色下颌。',fish:6,color:'#454657'},
   {id:'snow',type:'skin',name:'初雪',desc:'象牙白毛色，浅灰色耳尖。',fish:5,tokens:1,color:'#e6dfda'},
   {id:'courier',type:'skin',name:'末班信使',desc:'奶油毛色、朱红信差包，替失联街区送信。',scrap:6,color:'#d66a49'},
@@ -69,5 +69,5 @@ function appearance(type){return previewGood?.type===type?previewGood.id:profile
 function coat(){
   const colors={courier:['#e2c299','#fbdfae','#957052'],welder:['#716e6d','#cac1a9','#393d42'],
     aurora:['#607789','#afcbd3','#334455'],orchid:['#b29cb4','#e7d4da','#77637f']};
-  return colors[appearance('skin')]||(appearance('skin')==='ink'?['#494956','#b5b7bb','#32313b']:appearance('skin')==='snow'?['#ece4d9','#fff3db','#a5a3a4']:['#e6ae70','#f1d4a6','#bb8857']);
+  return colors[appearance('skin')]||(appearance('skin')==='ink'?['#494956','#b5b7bb','#32313b']:appearance('skin')==='snow'?['#ece4d9','#fff3db','#a5a3a4']:['#c6c4c2','#f7f4ee','#575757']);
 }

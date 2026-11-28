@@ -24,9 +24,9 @@ function makeCatSurface(gl,program,rgb){
   out vec3 N;out vec3 rest;out vec3 P;out vec3 restN;
   void main(){
     mat4 skin=bones[int(joints.x)]*weights.x+bones[int(joints.y)]*weights.y+bones[int(joints.z)]*weights.z+bones[int(joints.w)]*weights.w;
-    vec3 local=pos;float earTip=smoothstep(16.8,19.9,-pos.y);
+    vec3 local=pos;float earTip=smoothstep(2.8,3.9,abs(pos.z))*smoothstep(16.45,17.35,-pos.y)*smoothstep(6.7,7.7,pos.x);
     float flick=pow(max(0.,sin(earTime*2.2+sign(pos.z)*1.94)),26.);
-    local.x-=earTip*flick*.57;local.z+=sign(pos.z)*earTip*flick*.46;
+    local.x-=earTip*flick*.18;local.z+=sign(pos.z)*earTip*flick*.13;
     P=(skin*vec4(local,1.)).xyz;N=normalize(mat3(skin)*normal);rest=pos;restN=normal;
     if(shadowPass){gl_Position=vec4(fromLight(P),1.);return;}
     float w=1.-P.z/610.;gl_Position=vec4((P.xy-camera.xy+P.z*vec2(-.13,.23))*vec2(2./camera.z,-2./camera.w),(-P.z/500.-.1)*w,w);
@@ -45,12 +45,22 @@ function makeCatSurface(gl,program,rgb){
     float cap=1.-smoothstep(-14.4,-12.7,p.y);
     float forehead=cheek*(1.-smoothstep(-16.5,-14.75,p.y));
     float mask=mix(.42*spine+.10,cap*.50,cheek)+.13*forehead;
-    if(p.x< -10.2){stripe=smoothstep(.15,.65,cos(p.x*2.6));mask=.68;}
-    float white=max(smoothstep(-7.7,-5.5,p.y)*(1.-smoothstep(2.1,3.5,abs(p.z)))*.6,
-      smoothstep(9.5,11.3,p.x)*smoothstep(-15.25,-13.5,p.y)*(1.-smoothstep(1.1,2.4,abs(p.z))));
-    white=max(white,smoothstep(-1.9,-.85,p.y)*.32);
-    vec3 base=mix(mix(fur,stripes,stripe*mask*.94),bib,white);
-    if(p.y< -16.45 && p.x>6.8 && restN.x>.28){float inner=(1.-smoothstep(-17.1,-16.5,p.y));base=mix(base,vec3(.78,.55,.44),inner*.86);}
+    // Broad classic tabby whorls on the ribs, with finer bars on the limbs.
+    float flankX=(p.x+3.2)*.64;
+    float flankY=(p.y+9.4)*.78+.58*sin(p.x*.67);
+    float whorl=length(vec2(flankX,flankY))+.46*sin(p.y*.88+p.x*.32);
+    float openArc=smoothstep(-1.4,.6,flankX-flankY*.82);
+    float flank=smoothstep(1.6,3.45,abs(p.z))*(1.-cheek)*(1.-smoothstep(-7.,-4.8,p.y));
+    stripe=mix(stripe,smoothstep(-.38,.82,cos(whorl*2.85))*(.38+.62*openArc),flank);
+    mask=max(mask,.65*flank+.16*spine*(1.-cheek));
+    float tail=1.-smoothstep(-11.6,-10.,p.x);
+    stripe=mix(stripe,max(1.-smoothstep(-22.45,-21.75,p.x),smoothstep(-.17,.55,cos((p.x+11.)*2.65))),tail);
+    mask=mix(mask,.79,tail);
+    float chest=smoothstep(1.,5.6,p.x)*smoothstep(-12.4,-8.6,p.y);
+    float belly=smoothstep(-8.1,-5.1,p.y)*(1.-smoothstep(2.3,3.5,abs(p.z)));
+    float socks=smoothstep(-3.2,-1.1,p.y+.24*sin(p.z*2.+p.x));
+    float white=max(max(belly,chest),socks)*(1.-tail);
+    vec3 base=mix(mix(fur,stripes,stripe*mask),bib,white);
     float fiber=hash(floor(vec2(p.x*22.+p.y*5.,p.y*63.+abs(p.z)*24.)));
     float guard=sin(p.x*46.+sin(p.y*3.+p.z*2.5)*9.+p.y*15.);
     float hair=(1.-smoothstep(.1,1.6,fwidth(guard)))*guard;
