@@ -6,6 +6,8 @@ for(level=0;level<8;level++)for(let seed=0;seed<48;seed++){
  let n=seed*712399;stageRng=()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296);
  enemies=[];treasures=[];
  const {platforms}=buildDistrict();assignStreetSites(platforms,level,true);
+ assert.equal(new Set(district.rooms.map(r=>r.zone)).size,neighborhoodNames[level].length);
+ assert.equal(district.rooms.filter(r=>r.landmark).length,1);
  assert.equal(district.rooms.filter(r=>r.mark==='E').length,1);assert.equal(district.rooms[0].mark,'P');
  const route=installStreetRoute(platforms,level,true), seen=new Set([0]),queue=[0];
  // Static one-way platforms only. A conservative double jump clears 52 vertically.

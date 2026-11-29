@@ -27,6 +27,29 @@ const bayWidths=[
  [224,340,237,290,351,246,304,252,327,286,212], [128,146,264,146,132],
  [221,274,190,247,302,211,284,187,276,221,263,193], [148,192,139,168], [136,209,218,151]
 ];
+const neighborhoodNames=[
+ ['商业街','雨棚街','霓虹十字街','屋顶'],
+ ['居民楼','狭窄天井','住宅夹层','屋顶水箱'],
+ ['露天苗圃','空中连廊','中央玻璃温室'],
+ ['货柜区','装卸区','临海区','搬运者泊位'],
+ ['门厅','放映大厅','二楼包厢','放映机室'],
+ ['原料仓库','轮转机组','传送区','成品区'],
+ ['冷藏仓库','冻结货架','地下制冷设备','制冷核心'],
+ ['通信设备区','钢结构高塔','云层维修平台','天穹天线阵']
+];
+function neighborhood(stage,row,col,rows,cols,mark){
+ const top=row===0,bottom=row===rows-1;
+ switch(stage){
+ case 0:return top?3:mark==='F'||col===2?2:bottom?0:1;
+ case 1:return top?3:bottom?0:col===1||col===2?1:2;
+ case 2:return mark==='R'||(top&&col<3)?2:col>=3&&col<=5?1:0;
+ case 3:return mark==='E'?3:col<4?0:col<7?1:2;
+ case 4:return top?3:row===1?2:col<2?0:1;
+ case 5:return Math.min(3,Math.floor(4*col/cols));
+ case 6:return row===rows-1?3:row>=3?2:row>=1?1:0;
+ default:return top?3:row<3?2:row<6?1:0;
+ }
+}
 const storeys=[63,86,80,65,68,64,88,82];
 let roomWidth=154,roomHeight=82;
 let district=null, camY=0;
@@ -36,6 +59,11 @@ function buildDistrict(){
   const rows=(modern?districts:legacyDistricts)[level], cols=Math.max(...rows.map(row=>row.length));
   const mirror=stageRng()<.5, rooms=[], floors=[], fish=[];
   const widths=modern?bayWidths[level].slice():Array(cols).fill(154);
+  const quality=modern&&(typeof run==='undefined'||run.edition===21);
+  if(quality&&[2,3,5].includes(level)){
+    // Shorten transit bays while retaining the full footprint of the landmarks and boss arena.
+    for(let i=1;i<widths.length-1;i++)if(i%3!==0)widths[i]=Math.max(148,Math.round(widths[i]*.81));
+  }
   if(mirror)widths.reverse();
   const edges=[0];for(const width of widths)edges.push(edges[edges.length-1]+width);
   roomWidth=edges[cols]/cols;
@@ -44,13 +72,15 @@ function buildDistrict(){
     const column=mirror?cols-1-col:col;
     const x=edges[column]+5+Math.floor(stageRng()*6), y=74+row*roomHeight;
     const w=widths[column]-22-Math.floor(stageRng()*8);
-    rooms.push({column,row,mark,x,y,w});
+    rooms.push({column,row,mark,x,y,w,zone:neighborhood(level,row,col,rows.length,cols,mark)});
   }));
   // Spawn is index zero and the exit is last, matching checkpoint semantics.
   const place=room=>room.mark==='P'?-1:room.mark==='E'?1:0;
   rooms.sort((a,b)=>place(a)-place(b));
   district={rooms,cols,edges,rows:rows.length,width:edges[cols],height:74+(rows.length-1)*roomHeight+66,
-    modern,required:rooms.filter(r=>r.mark==='K').length,lit:0};
+    modern,quality,required:rooms.filter(r=>r.mark==='K').length,lit:0};
+  const focus=['F','R','R','E','F','F','E','E'][level];
+  rooms.find(r=>r.mark===focus).landmark=true;
   for(const room of rooms){
     const {x,y,w,mark,row,column}=room;
     const index=floors.length;

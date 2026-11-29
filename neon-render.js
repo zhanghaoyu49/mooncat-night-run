@@ -311,7 +311,11 @@ const NeonCity = (() => {
       box(x,y-1,-16,14,2.3,5.2,housing,.6);
       box(x,y+.3,-14.9,11.5,.54,3.2,cool?themes[level][0]:themes[level][1],.12,1.5);
     }
-    if(r.room?['R','E','F','P'].includes(r.room.mark):!rogue&&r.frontage%3===0&&!r.shopProp&&r.w>72&&r.site!=='road'){
+    if(r.room&&district.quality){
+      const room=r.room;
+      if(room.landmark||room.mark!=='F'&&(room.mark!=='.'||(room.column+room.row)%3!==1))
+        neighborhoodArt(level,r,room.zone,room.landmark);
+    }else if(r.room?['R','E','F','P'].includes(r.room.mark):!rogue&&r.frontage%3===0&&!r.shopProp&&r.w>72&&r.site!=='road'){
       geometry.installation(level,r);
     }
     // Only the deck of the shuttle or the breakaway planks moves. Its supporting
@@ -344,6 +348,26 @@ const NeonCity = (() => {
     if(appearance('collar')==='bellCollar'){
       oval(6.5,-12.6,0,1.55,5.7,6.8,'#668377',-.52,0,heading,2);
       oval(7.6,-10,2.5,1.2,1.6,1.25,'#e4be72',0,0,heading,2);
+    }
+    if(appearance('head')==='dawnCrown'){
+      for(const d of [-1,1])oval(8.4,-17.6,d*2.35,1.3,.74,2.8,'#d2b88a',d*.22);
+      oval(8.5,-18.2,0,1.4,1.55,1.2,'#fff0bf',0,.7);
+    }
+    const moduleId=indoors?profile.module:run.module?.id;
+    if(profile.showModule&&moduleId){
+      const i=modules.findIndex(m=>m.id===moduleId);
+      if(i>=0){
+        const tint=['#ab8f69','#70c6c2','#b3b0bc','#9fb5c8','#ab9378','#c4956c','#96ba9c','#a79cc4'][i];
+        for(const side of [-1,1]){
+          const mount=(x,y,w,h,d,color,angle=0,glow=0)=>oval(x,y,side*3.45,w,h,d,color,angle,glow,heading,1,'pad');
+          mount(-3.4,-11.5,3.1,1.7,.85,tint);
+          if(i===0||i===5){for(let j=0;j<(i===0?2:3);j++)mount(-4.2+j*.9,-10.8,.45,1.65,1,'#dfc6a2',-.28)}
+          else if(i===1||i===7){for(let j=0;j<3;j++)mount(-4.4+j*.97,-11.6,.4,1.85,1,i===1?'#8de1d0':'#c2bddf',i===1?.3:0,.22)}
+          else if(i===3){mount(-4.1,-12.6,.35,2.4,.45,tint,-.29);mount(-4.4,-13.8,.58,.58,.6,'#c1f2e9',0,.5)}
+          else if(i===6){mount(-3.4,-11.55,.6,1.4,1,'#e4e6bd');mount(-3.4,-11.55,1.45,.5,1.1,'#e4e6bd')}
+          else mount(-3.3,-11.3,i===2?3.3:2.3,i===2?.74:2.15,1.5,i===2?'#c5c9b8':'#ac805e');
+        }
+      }
     }
     if(appearance('head')==='nightPin'){
       oval(8,-17.18,3.46,1.45,.83,.5,'#d6caac',-.38);
@@ -392,6 +416,78 @@ const NeonCity = (() => {
         const mid=face(x+.9,y-.22+k*.1,s*3);
         beam(...face(x,y,s*1.86),...mid,.045,'#d0c3a8');beam(...mid,...face(x+2.2,y-.7+k*.37,s*4.9),.026,'#d4c9b7');
       }
+    }
+  }
+  function collectible(id,x,y,z,size=1){
+    const region=Math.floor(id/4),piece=id%4,c=districtTints[region],metal='#969e99';
+    const B=(a,b,d,w,h,l,t,rz=0)=>box(x+a*size,y+b*size,z+d*size,w*size,h*size,l*size,t,.54,0,rz);
+    const O=(a,b,d,w,h,l,t,rz=0)=>ball(x+a*size,y+b*size,z+d*size,w*size,h*size,l*size,t,.45,.08,rz);
+    const P=(shape,a,b,d,w,h,l,t,rz=0)=>part(shape,x+a*size,y+b*size,z+d*size,w*size,h*size,l*size,t,.55,0,rz);
+    if(piece===1){B(0,0,0,6,4.3,3.8,c);B(0,-.1,2,4,2.5,.4,'#d9c8a0');return}
+    if(piece===2){P('pad',0,0,0,4.7,6.2,1.3,c);O(0,0,.7,2.8,2.8,.5,metal);return}
+    if(piece===3){P('tube',0,0,0,3.7,6,3.7,c);P('tube',0,-3.1,0,3.9,.8,3.9,metal);return}
+    switch(region){
+    case 0:P('shade',0,.4,0,6,4.6,6,c,Math.PI);O(0,2.6,0,1.6,1.6,1.6,metal);O(0,-2.3,0,1.9,1.5,1.5,c);break;
+    case 1:for(const d of [-1,1]){O(d*1.3,-1,0,2.1,4,.8,c,d*.6);B(d*.8,2.1,0,.7,3,.7,'#c68b63',d*.23)}break;
+    case 2:O(-.4,-.5,0,3.8,7,1.2,'#8bd6ad',.62);B(.1,-.4,.7,.36,5.6,.3,metal,.64);break;
+    case 3:B(0,-.3,0,.9,6,1,c);B(0,-2,0,3.4,.65,.9,c);for(const d of [-1,1])B(d*1.15,1.8,0,1,3.1,1,c,d*.83);break;
+    case 4:for(const d of [-1,0,1])P('cone',d*1.45,-.5+Math.abs(d)*.6,0,2.9,6-Math.abs(d),2.8,c,d*.37);break;
+    case 5:B(0,1.5,0,.5,4.5,.5,metal);for(let j=0;j<4;j++){let a=j*Math.PI/2;P('cone',1.45*Math.cos(a),-1+1.45*Math.sin(a),0,2.7,3,1.1,c,a+1.3)}break;
+    case 6:for(let j=0;j<3;j++)B(0,0,0,.65,7,.7,c,j*Math.PI/3);for(let j=0;j<6;j++){const a=j*Math.PI/3;O(2.65*Math.cos(a),2.65*Math.sin(a),0,1.25,1.25,.9,'#c3e6ee')}break;
+    case 7:P('pad',0,.6,0,6,4,1.6,c);B(-1.3,-2.1,0,.55,3,.55,metal,-.48);O(1,.6,.9,1.5,1.5,.55,'#e5d096');break;
+    }
+  }
+  function loftAdditions(w,h){
+    const style=interiors[profile.interior]||interiors.wood,floor=h*.865;
+    const x=w*.65,z=-46,sz=Math.min(1.15,w/195);
+    // A row of eight fixed, district-coloured bays keeps all curated objects in view.
+    for(let i=0;i<8;i++){
+      const col=i%4,row=Math.floor(i/4),xx=x+(col-1.5)*11*sz,yy=43+row*11;
+      box(xx,yy+4,z,10.6*sz,1,6,style.timber);box(xx,yy-.1,z-3,10.5*sz,8.7,1,style.fabric);
+      box(xx-5.05*sz,yy,z,.76,8.8,6,style.timber);
+      box(xx,yy+3.3,z+2.9,4,.42,.6,districtTints[i],.26,.3);
+      if(Number.isInteger(profile.exhibits[i]))collectible(profile.exhibits[i],xx,yy-.3,z+.6,.93*sz);
+    }
+    if(profile.nest>=1){
+      const lx=w*.46;box(lx,floor-9,-26,25,2,11,style.timber);
+      for(const d of [-10,10])box(lx+d,floor-4.5,-26,2,9,8,style.timber);
+      for(let j=0;j<3;j++)box(lx-5,floor-10.6-j*.7,-26,8,.7,6,j%2?style.fabric:'#b5a188',.35,0,j*.035);
+      part('tube',lx+6,floor-12,-25,3.4,3.8,3.4,'#c9bc9c');
+      part('pad',w*.55,floor-.22,-8,26,.48,16,style.fabric);
+    }
+    const px=w*.69;
+    if(profile.nest>=1){part('pad',px,floor-9.8,-24,14,1.5,10,style.fabric);
+      for(const d of [-1,1])part('pad',px+d*6,floor-11,-25,2.1,3.3,9,style.fabric)}
+    if(profile.nest>=2){
+      const trolley=w*.78;
+      for(const d of [-4.2,4.2])ball(trolley+d,floor-1.2,-23,2.3,2.3,1.5,'#485254');
+      box(trolley,floor-6,-25,12,8,7,style.timber);
+      for(let j=0;j<3;j++)box(trolley,floor-8+j*2.2,-21.3,7,.65,.6,'#afa48a');
+      const tx=w*.82;box(tx,40,-53,23,15,2,style.timber);
+      for(let j=0;j<5;j++){box(tx-8+j*4,40,-51,1,5+j%3,1,'#909b98');ball(tx-8+j*4,36.7,-51,2,2,1,'#909b98')}
+      box(tx,31,-52,25,2.3,5,style.timber);box(tx,32.4,-50,19,.6,2,style.light,.22,.8);
+    }
+    if(profile.nest>=3){
+      const gx=w*.71;
+      for(const d of [-1,1])box(gx+d*10,29,-52,1.4,13,6,style.timber);
+      box(gx,35,-52,21,1.6,7,style.timber);arc(gx,28,-51,4.5,-1.25,3.05,style.light,.69);
+      for(const d of [-1,1])ball(gx+d*7,31,-51,1.8,1.8,1.8,style.light,.32,.61);
+      const cx=w*.79;for(const d of [-1,1])beam(cx+d*9,floor,-40,cx,floor-16,-40,.63,style.timber);
+      part('tube',cx,floor-18,-40,4,18,4,'#969b92',.63,0,1.07);ball(cx+8,floor-22,-40,4,4,4,style.light,.36,.5)}
+    const ax=w*.52;
+    if(profile.interior==='neon'){
+      for(let j=0;j<3;j++)box(ax-8+j*7,25,-52,1,18-j*3,2,style.light,.20,.72);
+      box(ax,36,-52,25,1.7,4,style.timber);
+    }else if(profile.interior==='garden'){
+      for(let j=0;j<3;j++){const xx=ax-10+j*10;beam(xx,9,-52,xx,19+j*2,-52,.33,style.timber);
+        part('tube',xx,22+j*2,-52,6,5,6,'#ad8463');for(let k=0;k<4;k++)ball(xx+Math.sin(k*2)*2,24+j*2+k,-51,2.4,4,1.6,style.fabric)}
+    }else if(profile.interior==='cinema'){
+      for(const d of [-1,1])for(let j=0;j<3;j++)part('pad',ax+d*(15+j*2),25,-51,3,22-j,3,style.fabric);
+      box(ax,25,-53,25,16,1.8,'#c4b99d');
+    }else{
+      box(ax,25,-52,29,15,2,'#dcc5a0');
+      for(let j=-2;j<=2;j++)box(ax+j*5.7,25,-50.5,.65,15,1,style.timber);
+      box(ax,25,-50.5,30,.65,1,style.timber);
     }
   }
   function homeFurniture(w,h){
@@ -464,14 +560,10 @@ const NeonCity = (() => {
       beam(dx-4,y-14,0,dx+5,y-14,0,.9,ochre);beam(dx+4,y-14,0,dx+4,y-8,0,.35,steel);
       arc(dx+3,y-7,0,2,0,Math.PI,ochre,.55);
     }
-    if(Number.isInteger(profile.exhibit)){
-      const id=profile.exhibit,sx=w*.66,sy=y-21,c=districtTints[Math.floor(id/4)];
-      box(sx,sy+5,-32,11,1.5,8,'#8c6b50');
-      for(const d of [-4,4])box(sx+d,sy+12,-32,1,14,4,steel);
-      if(id%4===0){arc(sx,sy,-31,3.8,-2.9,2.9,c,.75);ball(sx,sy,-30,2,2,2,c,.3,.4)}
-      if(id%4===1){box(sx,sy,-32,7,6,5,c);box(sx,sy,-29,4.6,2.5,.4,'#e5d9b3')}
-      if(id%4===2){part('pad',sx,sy,-32,6,8,1.5,c,.6);ball(sx,sy,-31,3,3,.5,'#e3d0a5')}
-      if(id%4===3){part('tube',sx,sy,-32,5,8,5,c);part('tube',sx,sy-4.2,-32,4.5,1,4.5,steel)}
+    if(appearance('display')==='dawnEye'){
+      box(dx,y-1,0,14,2,8,ochre);beam(dx,y-2,0,dx,y-8,0,.65,aluminum);
+      arc(dx,y-13,0,6,0,Math.PI*2,'#c9a47a',.6);ball(dx,y-13,0,7,7,5,'#718f91');
+      ball(dx,y-13,2.6,3.9,3.9,1.6,'#ffe1ac',.25,1.1);
     }
     catModel(resident,true);
   }
@@ -502,18 +594,33 @@ const NeonCity = (() => {
     const x=e.x,y=e.y,d=e.aim,r=platforms[e.home],phase=guardianPhase(e);
     const warn=e.mode==='warn',open=e.mode==='open',glow=open?'#80ffdf':warn?'#ff6a43':'#ffbc70';
     if(e.boss==='loader'){
-      const paint=e.flash>.07?'#ffeac5':'#c7963d',raise=warn&&e.move==='slam'?11:0;
+      const paint=e.hp<=0?'#8b785e':e.flash>.07?'#ffeac5':'#c7963d';
+      const raise=warn&&e.move==='slam'?12*(1-Math.min(1,e.timer/1.15)):e.hp<=0?-3:0;
+      const travel=e.mode==='attack'&&e.move==='charge'?clock*16:0;
       part('pad',x,y+6,0,34,11,15,'#384043');
       for(let i=-2;i<=2;i++)ball(x+i*6,y+6,7.2,4.8,4.8,1.3,'#788079');
+      for(let j=0;j<10;j++){const a=j*Math.PI/5+travel;box(x+Math.cos(a)*15,y+6+Math.sin(a)*4.5,7.8,3.5,1.2,1.8,'#66706c',.66,0,a)}
+      if(e.hp>0&&e.mode==='attack'&&e.move==='charge')for(let j=0;j<4;j++){
+        const t=(clock*4.5+j*.25)%1,xx=x-d*(13+t*11),yy=r.y-1-5*Math.sin(t*Math.PI);
+        beam(xx,yy,6,xx-d*1.8,yy-.7,6,.31,'#ffb16a',.2,1.2);
+      }
+      if(open&&e.hp>0)for(let j=0;j<4;j++){const u=(clock*.95+j*.25)%1;ball(x-d*(12+u*5),y-8-u*13,-3,2+4*u,2+3*u,2.2,'#a6aaa3',.24)}
       box(x,y-2,0,23,13,14,paint);box(x+d*4,y-11,0,12,8,11,'#5c7376');
       for(const z of [-7,7]){
         beam(x+d*7,y-5,z,x+d*17,y-13-raise,z,2.3,paint);
         beam(x+d*17,y-13-raise,z,x+d*22,y-2-raise,z,1.7,'#b9bbae');
+        beam(x+d*10,y-4,z+1,x+d*18,y-12-raise,z+1,1.1,'#88918a');
+        beam(x+d*17,y-11-raise,z+1,x+d*21,y-4-raise,z+1,.60,'#d5c4a6');
         box(x+d*22,y-raise,z,7,5,4,paint);
       }
       ball(x-d*11,y-3,6,open?10:6,open?10:6,4,glow,.3,open?1.6:.5);
       if(e.move==='slam'&&warn)arc(x,r.y-1,2,22,Math.PI,2*Math.PI,glow,.5);
     }else{
+      const shell=['','#758a96','#a58b77','#ad695b'][phase];
+      for(let j=0;j<7-phase;j++){const a=j*Math.PI*2/(7-phase)+clock*(open?.06:.26);
+        part('pad',x+16*Math.cos(a),y+16*Math.sin(a),-2,11-phase,5,6,shell,.62,0,a+Math.PI*.5)}
+      if(phase>=2)for(let j=0;j<phase;j++){const a=j*2.2+.6;
+        beam(x+6*Math.cos(a),y+6*Math.sin(a),8,x+13*Math.cos(a+.23),y+13*Math.sin(a+.23),4,.65,open?'#b5ffde':'#ffae76',.3,.85)}
       ball(x,y,0,27,27,20,'#394957',.74);
       ball(x,y,9,19,19,7,open?'#d7fff6':'#8896ac');
       ball(x,y,13,open?12:8,open?12:8,3,glow,.3,1.4);
@@ -612,7 +719,7 @@ const NeonCity = (() => {
     }
     for(const [i,r] of platforms.entries()){
       if(r.x+r.w<cam-25||r.x>cam+W+25||r.y<camY-10||r.y>camY+H+70)continue;
-      fixtures(r,i,t);
+      if(isExit(i))fixtures(r,i,t);
       if(r.type==='M'||r.type==='C'){
         if(r.crack===0)continue;
         street.tread(r);
@@ -626,7 +733,7 @@ const NeonCity = (() => {
     {
       for(const o of treasures)if(!o.taken&&o.x>cam-30&&o.x<cam+W+30&&o.y>camY-35&&o.y<camY+H+40){
         const x=o.x,y=o.y+Math.sin(clock*3)*1.5;
-        if(o.type==='cache'){
+        if(o.type==='relic'){collectible(level*4,x,y,1,1.55)}else if(o.type==='cache'){
           box(x,y,1,14,8,9,'#997251',.65);box(x,y-4,1,15,1.5,10,'#deab6f',.5);
           box(x,y,6,3.5,3.8,1,'#f8dba1',.6,.4);
         }else{
@@ -674,6 +781,7 @@ const NeonCity = (() => {
     const p=player;
     const floor=platforms.filter(r=>!r.recessed&&r.crack!==0&&p.x>=r.x&&p.x<=r.x+r.w&&r.y>=p.y-.2).reduce((a,r)=>Math.min(a,r.y),Infinity);
     if(!p.hiddenBox&&floor-p.y<50)ball(p.x,floor-.16,1,15/(1+(floor-p.y)*.025),.27,5.3,'#1e2729',.25);
+    if(guardian?.boss==='loader'&&guardian.hp<=0)guardianModel(guardian);
     if(!player.hiddenBox&&(invul<=0||rolling>0||Math.floor(invul*12)%2===0))catModel();
     for(const m of motes)box(m.x,m.y,4,1.1,1.2,1,m.color,.18,.65);
   }
@@ -681,6 +789,7 @@ const NeonCity = (() => {
     for(let k=0;k<14;k++){const t=a+(b-a)*k/14,u=a+(b-a)*(k+1)/14;beam(x+r*Math.cos(t),y+r*Math.sin(t),z,x+r*Math.cos(u),y+r*Math.sin(u),z,width,c,.15,1.75)}
   }
 
+  const neighborhoodArt=buildNeighborhoodArt({box,ball,part,beam});
   const geometry=buildScenery({box,ball,part,beam,sign}),names=['box','orb','tube','cone','pad','shade'];
   const sectorCache=new Map();
   let chunks=[],foregroundBays=[],oldPlatforms=null,loftKey='',loftData,portraitBlend=0,cameraTime=0;
@@ -690,7 +799,7 @@ const NeonCity = (() => {
   }
   function sceneFor(cw,ch){
     const indoors=state==='home',roomH=110,roomW=roomH*cw/ch;
-    const t=indoors?['#ffd4a1','#b5c8ca']:themes[level];
+    const t=indoors?[(interiors[profile.interior]||interiors.wood).light,'#b5c8ca']:themes[level];
     const zoom=.89, vw=W*zoom,vh=H*zoom;
     const follow=(p,center,width)=>Math.max(p-width*.33,Math.min(p+width*.33,center));
     const dt=Math.min(.09,Math.max(0,clock-cameraTime));cameraTime=clock;
@@ -706,9 +815,13 @@ const NeonCity = (() => {
       const floor=platforms[guardian.home].y;
       camera[1]=Math.min(camera[1],Math.max(player.y-46,floor-33));
     }
+    if(!indoors&&guardian?.boss==='loader'&&guardian.move==='slam'&&guardian.mode==='attack'&&Math.abs(player.x-guardian.x)<135){
+      const age=guardian.duration-guardian.timer;
+      if(age<.19)camera[1]+=.93*Math.sin(age*92)*(1-age/.19);
+    }
     if(!indoors&&oldPlatforms!==platforms){
       sectorCache.clear();
-      chunks=platforms.map((r,i)=>({r,data:buildStatic(()=>{routeBay(r)})}));
+      chunks=platforms.map((r,i)=>({r,data:buildStatic(()=>{routeBay(r);if(!isExit(i))fixtures(r,i,themes[level])})}));
       foregroundBays=[];
       for(const r of platforms){
         if(!r.room&&(rogue||r.shopProp||r.w<72||r.site==='road'))continue;
@@ -749,6 +862,7 @@ const NeonCity = (() => {
       }
       const start=Math.floor((camera[0]-camera[2]*.64-160)/160),end=Math.ceil((camera[0]+camera[2]*.64+80)/160);
       for(let i=start;i<=end;i++){
+        if(rogue&&district.quality&&i%3!==0)continue;
         const key=['landmark',level,base,i].join('/');
         if(!sectorCache.has(key))sectorCache.set(key,buildStatic(()=>geometry.landmark(i,level,base)));
         visible.push({data:sectorCache.get(key)});
@@ -756,8 +870,8 @@ const NeonCity = (() => {
     }
     if(indoors){
       // Cache the furniture until the room width changes.
-      const key=String(roomW);
-      if(key!==loftKey){loftData=buildStatic(()=>geometry.loft(roomW,roomH));loftKey=key}
+      const key=[roomW,profile.nest,profile.interior,profile.exhibits.join('/')].join(':');
+      if(key!==loftKey){loftData=buildStatic(()=>{geometry.loft(roomW,roomH);loftAdditions(roomW,roomH)});loftKey=key}
       visible.push({data:loftData,near:true});
     }else visible.push(...chunks.filter(({r})=>r.x+r.w>cam-50&&r.x<cam+W+50&&r.y>camY-36&&r.y<camY+H+97));
     if(!indoors){
@@ -775,7 +889,7 @@ const NeonCity = (() => {
           opacity=Math.min(opacity,clearance(e.x,e.y,e.boss?55:31,e.boss?50:38));
         }
         if(guardian&&['warn','attack'].includes(guardian.mode)&&guardian.hp>0&&Math.abs(player.x-guardian.x)<210)opacity=0;
-        if(opacity>.015)visible.push({data:bay.data,foreground:true,opacity});
+        if(opacity>.015)visible.push({data:bay.data,x:bay.x,y:bay.y,foreground:true,opacity});
       }
     }
     target=batch();felineVisible=false;
@@ -898,13 +1012,14 @@ const NeonCity = (() => {
       lamps.fill(0);
       closest.slice(0,5).forEach(({r},i)=>{
         const mint=level===1||level===6||r.frontage%3===2;
-        lamps.set([r.x+r.w*(mint?.37:.59),r.y-(mint?29:33),-14,mint?(level===1?2.65:4.25):-4.05],i*4);
+        const strength=rogue&&district?.quality&&r.room?(r.room.landmark?1.18:[.94,.78,1.05,.82][r.room.zone]):1;
+        lamps.set([r.x+r.w*(mint?.37:.59),r.y-(mint?29:33),-14,(mint?(level===1?2.65:4.25):-4.05)*strength],i*4);
       });
       if(!indoors&&[1,6].includes(level)&&closest.length){
         const r=closest[0].r;lamps.set([r.x+r.w*.79,r.y-28,-90,-3.8],16);
       }
       if(indoors){
-        lamps.set([roomW*.82,47,-49,1.55],0);lamps.set([roomW*.86,39,-62,-.72],4);
+        lamps.set([roomW*.82,47,-49,1.25+.16*profile.nest],0);lamps.set([roomW*.86,39,-62,-.72],4);
         lamps.set([roomW*.525-Math.min(76,roomW*.294)/2-8,73,-46,1.5],8);lamps.set([roomW*.52,35,-48,.62],12);
       }
       const subject=indoors?houseCat:player;

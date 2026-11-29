@@ -39,6 +39,7 @@ function restoreField(){
   s.foes.forEach((saved,i)=>restoreRobot(enemies[i],saved));
   if(s.combat){
     ({rolling,rollDir,rollWait,swipe,chain,chainTime,cool,bladeCool}=s.combat);
+    $('roll').setAttribute('aria-disabled',String(rollWait>0));
     swingDir=s.combat.swingDir??dir;lastClawX=s.combat.lastClawX??player.x;lastClawY=s.combat.lastClawY??player.y;
     if(legacy){swipe=0;cool=0}
     shots=decodeObjects(s.combat.shots);effects=decodeObjects(s.combat.effects);
@@ -49,11 +50,11 @@ function restoreField(){
 function settleRun(cleared=false){
   const trip=profile.expedition;
   if(!trip)return null;
-  const result={fish:trip.fish,tokens:trip.tokens||0,stage:trip.stage+1,kills:trip.kills,scrap:trip.scrap||0};
+  const result={cleared,fish:trip.fish,tokens:trip.tokens||0,stage:trip.stage+1,kills:trip.kills,scrap:trip.scrap||0};
   profile.scrap+=result.scrap;
   for(const [id,n] of Object.entries(trip.log||{}))profile.machineLog[id]=(profile.machineLog[id]||0)+n;
   profile.fish+=result.fish;profile.tokens+=result.tokens;profile.trips++;
-  result.xp=result.kills+2*(trip.stage+Number(cleared))+2*result.tokens;
+  result.xp=result.kills+2*(trip.stage+Number(cleared||trip.snapshot?.phase==='draft'))+2*result.tokens;
   const previousTier=Math.floor(profile.trainingXP/8);
   profile.trainingXP+=result.xp;
   result.points=Math.floor(profile.trainingXP/8)-previousTier;
@@ -65,7 +66,7 @@ function settleRun(cleared=false){
 function enterHome(save=true){
   if(save&&!saveExpedition())return;
   clearControls();if($('map').open)$('map').close();
-  state='home';$('overlay').hidden=true;$('home').hidden=false;
+  state='home';previewGood=null;$('overlay').hidden=true;$('home').hidden=false;
   arena.dataset.home='true';homeTab='room';rogue=true;
   album=profile.album;records=profile.records;renderHome();
 }
@@ -120,7 +121,7 @@ function moduleAction(id,build){
   if(writeSlot()){renderHome();homeMessage('已装配「'+m.name+'」，下一轮新远征生效。')}
 }
 function workshopPanel(){
-  return '<h2>零件工坊</h2><p>击毁机器可回收 1 至 3 个零件，结算后带回。每次远征可带一件模组。</p>'+
+  return '<h2>零件工坊</h2><button data-action="moduleStyle" aria-pressed="'+profile.showModule+'">模组外观 · '+(profile.showModule?'显示':'隐藏')+'</button><p>击毁机器可回收 1 至 3 个零件，结算后带回。每次远征可带一件模组。</p>'+
     modules.map(m=>{
       const rank=profile.workshop[m.id]||0,cost=(rank+1)*4,active=profile.module===m.id;
       return '<article class="moduleRow"><strong>'+m.name+'　'+rank+'/3</strong><small>'+
@@ -154,12 +155,13 @@ function renderHome(){
     content.innerHTML='<h1>'+nestNames[profile.nest]+'</h1><p class="homeLead" id="homeObservation">'+(trip?'第 '+(trip.stage+1)+' 站 · '+stages[trip.stage].name+'，远征已暂存。':'窗外是夜市。窗内，有一盏为你留的灯。')+'</p>'+
       (receipt?'<p class="receipt">上次带回　'+receipt.fish+' 鱼干 · '+receipt.tokens+' 徽片 · '+(receipt.scrap||0)+' 零件'+(receipt.xp?' · '+receipt.xp+' 训练经验':'')+(receipt.points?' · +'+receipt.points+' 训练点':'')+'</p>':'')+
       '<div class="homeActions"><button class="depart" data-action="depart">'+(trip?'继续远征':'出发远征')+'　→</button>'+
-      (profile.nest<3?'<button data-page="nest">扩建阁楼</button>':'')+
+      '<button data-page="nest">装修与扩建</button>'+
+      (trip&&trip.edition!==21?'<small>旧远征沿用原路线。新开远征可体验全部新版街区。</small>':'')+
       (trip?'<button data-action="retreat">结算本轮</button>':'')+'</div>';
   }else if(homeTab==='nest'){
     const cost=nestCosts[profile.nest];
     content.innerHTML='<h2>'+nestNames[profile.nest]+'</h2><p>'+nestNames.join(' → ')+'</p>'+
-      (cost?'<button data-action="upgrade" '+(cannotAfford(cost)?'disabled':'')+'>扩建为'+nestNames[profile.nest+1]+' · '+cost.fish+' 鱼干 / '+cost.scrap+' 零件 / '+(cost.tokens||0)+' 徽片</button>':'已完成全部扩建');
+      (cost?'<button data-action="upgrade" '+(cannotAfford(cost)?'disabled':'')+'>扩建为'+nestNames[profile.nest+1]+' · '+cost.fish+' 鱼干 / '+cost.scrap+' 零件 / '+(cost.tokens||0)+' 徽片</button>':'已完成全部扩建')+'<h2>室内风格</h2><div class="homeActions">'+Object.entries(interiors).map(([id,preset])=>'<button data-interior="'+id+'" aria-pressed="'+(profile.interior===id)+'">'+preset.name+'</button>').join('')+'</div>';
   }else if(homeTab==='share'){
     content.replaceChildren($('wechatPanel').content.cloneNode(true));
     const wechat=/MicroMessenger/i.test(navigator.userAgent);
@@ -178,9 +180,9 @@ function renderHome(){
       }).join('')+'</div>';
   }else if(homeTab==='album'){
     content.innerHTML='<h2>街区珍藏 <small>'+profile.keepsakes.length+' / 32</small></h2>'+
-      keepsakes.map((set,i)=>'<article class="moduleRow"><strong>'+stages[i].name+'</strong><div>'+set.map((name,j)=>{
+      keepsakes.map((set,i)=>'<article class="moduleRow"><strong>'+stages[i].name+'　'+set.filter((_,j)=>profile.keepsakes.includes(i*4+j)).length+'/4　'+(profile.firstPass[i]?'首通 · '+profile.firstPass[i].mode+' '+profile.firstPass[i].seconds+' 秒':profile.regionClears.includes(i)?'已通关':'待通关')+'</strong><div>'+set.map((name,j)=>{
         const id=i*4+j,found=profile.keepsakes.includes(id);
-        return '<button data-exhibit="'+id+'" '+(!found?'disabled':'')+'>'+name+(profile.exhibit===id?' · 展出':found?' · 陈列':' · 未发现')+'</button>'
+        return '<button data-exhibit="'+id+'" '+(!found?'disabled':'')+'>'+name+(profile.exhibits[i]===id?' · 展出':found?' · 陈列':' · 未发现')+'</button>'
       }).join('')+'</div></article>').join('')+'<h2>街区勋章</h2>'+medals().map(([name,earned])=>'<p>'+(earned?'◆ ':'◇ ')+name+'</p>').join('');
     content.insertAdjacentHTML('beforeend','<h2>机器回收记录</h2>'+Object.entries(chassis).map(([id,m])=>
       '<article class="moduleRow"><strong>'+m.name+' · 已拆解 '+(profile.machineLog[id]||0)+' 台</strong><small>'+m.detail+
@@ -192,7 +194,7 @@ function renderHome(){
       const price=[item.fish&&item.fish+' 鱼干',item.tokens&&item.tokens+' 徽片',item.scrap&&item.scrap+' 零件'].filter(Boolean).join(' + ');
       const poor=cannotAfford(item);
       const preview=item.type!=='buff'&&!active;
-      return '<div class="goodsRow"><button class="ware" data-item="'+item.id+'" '+(active||(!owned&&poor)?'disabled':'')+'><i style="--chip:'+(item.color||'#eeb679')+'"></i><span><b>'+item.name+'</b><small>'+(item.desc||'固定外观插槽。')+'</small></span><em>'+(active?(item.type==='buff'?'已解锁':'使用中'):owned?'换上':item.gate&&!profile.bossWins[item.gate]?'码头首胜':price||'领取')+'</em></button>'+(preview?'<button class="preview" data-preview="'+item.id+'" aria-label="预览'+item.name+'" aria-pressed="'+(previewGood?.id===item.id)+'">'+(previewGood?.id===item.id?'还原':item.type==='skin'?'试穿':'试摆')+'</button>':'')+'</div>'
+      return '<div class="goodsRow"><button class="ware" data-item="'+item.id+'" '+(active||(!owned&&poor)?'disabled':'')+'><i style="--chip:'+(item.color||'#eeb679')+'"></i><span><b>'+item.name+'</b><small>'+(item.desc||'固定外观插槽。')+'</small></span><em>'+(active?(item.type==='buff'?'已解锁':'使用中'):owned?'换上':item.gate&&!profile.bossWins[item.gate]?(item.gate==='eye'?'广播站首胜':'码头首胜'):price||'领取')+'</em></button>'+(preview?'<button class="preview" data-preview="'+item.id+'" aria-label="预览'+item.name+'" aria-pressed="'+(previewGood?.id===item.id)+'">'+(previewGood?.id===item.id?'还原':homeTab==='skin'?'试穿':'试摆')+'</button>':'')+'</div>'
     }).join('')+'</div>';
   }
   homeMessage(homeTab==='training'?'各存档独立训练，升级在下一轮新远征生效。':homeTab==='buff'?'增益在下一次新远征开始时生效。':'');
@@ -220,8 +222,10 @@ function homeClick(event){
   const button=event.target.closest('button');if(!button)return;
   if(button.dataset.exhibit!==undefined){
     const id=Number(button.dataset.exhibit);if(!profile.keepsakes.includes(id))return;
-    profile.exhibit=profile.exhibit===id?null:id;if(writeSlot())renderHome();return;
+    const region=Math.floor(id/4);profile.exhibits[region]=profile.exhibits[region]===id?null:id;profile.exhibit=profile.exhibits[region];if(writeSlot())renderHome();return;
   }
+  if(button.dataset.interior&&Object.hasOwn(interiors,button.dataset.interior)){profile.interior=button.dataset.interior;if(writeSlot())renderHome();return}
+  if(button.dataset.action==='moduleStyle'){profile.showModule=!profile.showModule;if(writeSlot())renderHome();return}
   if(button.dataset.action==='upgrade'){
     const cost=nestCosts[profile.nest];if(!cost||cannotAfford(cost))return;
     profile.fish-=cost.fish;profile.scrap-=cost.scrap;profile.tokens-=cost.tokens||0;profile.nest++;
@@ -229,7 +233,7 @@ function homeClick(event){
   }
   if(button.dataset.share){shareGame(button.dataset.share);return}
   if(button.dataset.slot)switchSlot(+button.dataset.slot);
-  if(button.dataset.preview){const item=goods.find(g=>g.id===button.dataset.preview&&g.type===homeTab);if(item){previewGood=previewGood?.id===item.id?null:item;renderHome();if(previewGood)homeMessage('正在预览「'+item.name+'」。')}}
+  if(button.dataset.preview){const item=goods.find(g=>g.id===button.dataset.preview&&(g.type===homeTab||homeTab==='skin'&&['head','collar','pack'].includes(g.type)));if(item){previewGood=previewGood?.id===item.id?null:item;renderHome();if(previewGood)homeMessage('正在预览「'+item.name+'」。')}}
   if(button.dataset.page){previewGood=null;homeTab=button.dataset.page;renderHome()}
   if(button.dataset.craft)moduleAction(button.dataset.craft,true);
   if(button.dataset.equip)moduleAction(button.dataset.equip,false);

@@ -186,7 +186,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) pauseOnLeave();
 });
 function itemPos(f){const r=platforms[f.index];const x=r.x+r.w*.5;return {x,y:Math.min(r.y-(f.high||r.type==='H'?43:17),platforms[streetSurfaceAt(x)].y-14)}}
-function complete(){profile.firstClear=true;if(rogue){tone(990,.3);$('progress').style.width='100%';if(level===7)finishExpedition(false);else{run.hp=Math.min(run.max,run.hp+1);hud();offerPerks();saveExpedition()}return}const score=items.filter(f=>f.taken).length;records[level]=Math.max(records[level]||0,score);writeSlot();tone(990,.3);$('progress').style.width='100%';
+function complete(){profile.firstClear=true;if(!profile.regionClears.includes(level)){profile.regionClears.push(level);profile.firstPass[level]={seconds:Math.round(elapsed),mode:rogue?'远征':'经典'}}if(rogue){tone(990,.3);$('progress').style.width='100%';if(level===7)finishExpedition(false);else{run.hp=Math.min(run.max,run.hp+1);hud();offerPerks();saveExpedition()}return}const score=items.filter(f=>f.taken).length;records[level]=Math.max(records[level]||0,score);writeSlot();tone(990,.3);$('progress').style.width='100%';
  if(level===stages.length-1){const total=stages.reduce((n,s)=>n+s.route.length-2,0);modal('finish','JOURNEY COMPLETE','天亮了！','八站全部抵达，各关最佳收集共 '+records.reduce((n,v)=>n+v,0)+' / '+total+' 条小鱼干。','查看旅程')}
  else modal('clear','STAGE CLEAR','抵达终点','本关小鱼干 '+score+' / '+items.length+'　·　下一站 '+stages[level+1].name,'前往下一站')}
 function worldWidth(){return streetRoute.width}
@@ -312,6 +312,10 @@ function targetReadout(){
  if(label.textContent!==message){label.textContent=message;label.style.borderColor=gradeColors[e.rank-1]}
 }
 function frame(t){
+ if(state==='play'&&rogue&&district.quality){
+   const room=platforms[player.on]?.room||platforms[player.on]?.host;
+   if(room){const place=stages[level].name+' · '+neighborhoodNames[level][room.zone];if($('place').textContent!==place)$('place').textContent=place}
+ }
  const dt=last?Math.min(.09,(t-last)/1000):0;last=t;
  if(state!=='paused')clock+=dt;
  if(state==='play'){

@@ -25,7 +25,7 @@ function createSoftwareScene(){
     return css;
   }
   const tone=(c)=>[0,1,2].map(i=>parseInt(c.slice(1+i*2,3+i*2),16)/255);
-  const layers=new Map();
+  const layers=new Map(),foregroundTiles=new WeakMap();
   const loftAtlas=new Image();loftAtlas.onload=()=>layers.clear();loftAtlas.src=$('scene3d').dataset.loft;
   const portrait=new Image();let restingFace;
   portrait.onload=()=>{
@@ -133,7 +133,7 @@ function createSoftwareScene(){
     }
     // Cache world geometry at three depths. Far streets slide more slowly than the
     // cat's ground plane. A vertical pan uses the same projection as a horizontal one.
-    const key=[width,height,indoors,level,camera[2],camera[3],rogue,run.seed].join('/');
+    const key=[width,height,indoors,level,camera[2],camera[3],rogue,run.seed,indoors?profile.interior+profile.nest+profile.exhibits.join(","):0].join('/');
     const padding=48;
     for(const depth of (indoors?[0]:[-365,-232,0])){
       let layer=layers.get(depth);
@@ -166,7 +166,19 @@ function createSoftwareScene(){
     }
     paint(g,[front],showCat);
     for(const bay of visible)if(bay.foreground){
-      g.globalAlpha=bay.opacity;paint(g,[bay.data],false);
+      // This prop is rigid. Reproject its tile origin every frame and rebuild only after
+      // appreciable camera travel, so cables and pipework do not retriangulate on each pan.
+      const [cx,cy]=project(bay.x,bay.y-23,62);
+      let tile=foregroundTiles.get(bay.data);
+      if(!tile||tile.key!==key||Math.abs(camera[0]-tile.x)>35||Math.abs(camera[1]-tile.y)>27){
+        const sheet=tile?.sheet||document.createElement('canvas');
+        const hw=Math.ceil(width/camera[2]*49),hh=Math.ceil(height/camera[3]*63);
+        sheet.width=hw*2;sheet.height=hh*2;
+        const ctx=sheet.getContext('2d',{willReadFrequently:true});
+        ctx.translate(hw-cx,hh-cy);paint(ctx,[bay.data],false,Math.max(hw,hh));
+        tile={sheet,hw,hh,x:camera[0],y:camera[1],key};foregroundTiles.set(bay.data,tile);
+      }
+      g.globalAlpha=bay.opacity;g.drawImage(tile.sheet,Math.round(cx)-tile.hw,Math.round(cy)-tile.hh);
     }
     g.globalAlpha=1;
     if(!indoors&&rogue)paintSurvey();

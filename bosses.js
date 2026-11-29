@@ -11,7 +11,7 @@ function installGuardian(){
    const width=Math.min(40,r.w*.22),x=cx+side*r.w*.33-width/2;
    platforms.push({x,base:x,w:width,y:floor-(eye?(side<0?24:43):20),type:'U',site:eye?'gantry':'container',crack:-1});
  }
- const hp=eye?370:308;
+ const hp=eye?280:190;
  guardian={boss:eye?'eye':'loader',kind:eye?'rotor':'press',home,x:cx,y:floor-(eye?48:14),
    hp,maxHp:hp,rank:3,mode:'sleep',timer:0,turn:0,aim:1,flash:0,phase:0,stun:0};
  enemies.push(guardian);
@@ -23,12 +23,14 @@ function guardianPhase(e){
 }
 function beamEnd(e){
  const angle=Math.PI*(.88-.76*e.sweep);
- return [e.x+Math.cos(angle)*106,e.y+Math.sin(angle)*106];
+ const reach=Math.min(98,platforms[e.home].w*.40);
+ return [e.x+Math.cos(angle)*reach,e.y+Math.sin(angle)*reach];
 }
 function beginPattern(e){
  const phase=guardianPhase(e);
  const moves=e.boss==='loader'?['slam','charge']:phase===1?['scan','rain','call']:phase===2?['rain','scan','call','scan']:['scan','rain','call','rain','scan'];
- e.move=moves[e.turn%moves.length];e.turn++;e.mode='warn';e.timer=1.25-.12*phase;
+ e.sinceVent=(e.sinceVent??0)+1;
+ e.move=moves[e.turn%moves.length];e.turn++;e.mode='warn';e.timer=e.boss==='eye'?1.48-.11*phase:1.28-.12*phase;
  e.aim=Math.sign(player.x-e.x)||1;e.sweep=0;e.gap=e.turn%5;
  tone(e.boss==='eye'?650:140,.16);
 }
@@ -51,7 +53,7 @@ function updateGuardian(e,dt){
  const r=platforms[e.home],cx=r.x+r.w*.5,eye=e.boss==='eye',phase=guardianPhase(e);
  e.flash=Math.max(0,e.flash-dt);
  if(e.mode==='sleep'){
-   if((!rogue||district.lit===district.required)&&Math.abs(player.x-cx)<r.w*.73&&Math.abs(player.y-r.y)<72)beginPattern(e);
+   if((!rogue||district.lit===district.required)&&Math.abs(player.x-cx)<r.w*.73&&Math.abs(player.y-r.y)<72&&(!eye||player.y<=r.y+2))beginPattern(e);
    return;
  }
  e.timer-=dt;
@@ -71,8 +73,9 @@ function updateGuardian(e,dt){
      if(Math.hypot(player.x-e.x-t*dx,player.y-9-e.y-t*dy)<6)enemyAttackContact();
    }
    if(e.timer<=0){
-     const vent=!eye||e.turn%(phase===1?3:phase===2?4:5)===0;
-     e.mode=vent?'open':'rest';e.timer=vent?(eye?3.3:2.4):.45;
+     const vent=!eye||e.sinceVent>=3;
+     if(vent)e.sinceVent=0;
+     e.mode=vent?'open':'rest';e.timer=vent?(eye?3.05:2.4):.45;
      if(vent)tone(322,.22);
    }
  }else if(e.timer<=0)beginPattern(e);
@@ -85,6 +88,7 @@ function guardianDamage(e,damage){
 function recordGuardian(e){
  for(const drone of enemies)if(drone.escort)drone.hp=0;
  (profile.bossWins??={})[e.boss]=true;
+ if(e.boss==='eye')for(const id of ['dawnCrown','dawnEye'])if(!profile.owned.includes(id))profile.owned.push(id);
  tone(980,.24);marketNotice(e.boss==='eye'?'广播已恢复 · 前往信标':'搬运者停机 · 港口陈列与重力爪套已解锁');
  if(rogue)saveExpedition();else writeSlot();
 }
@@ -101,5 +105,9 @@ function guardianHud(){
 function dawnFrame(){
  const end=$('dawnScene'),active=state==='play'&&guardian?.boss==='eye'&&guardian.hp<=0;
  end.hidden=!active;
- if(active)end.style.setProperty('--dawn',Math.min(1,(guardian.dawn||0)/3.2));
+ if(active){
+   const t=guardian.dawn||0;end.style.setProperty('--dawn',Math.min(1,t/3.2));
+   const line=t<1?'天线重新接通':t<2.25?'八座街区依次亮灯':'黎明频标与初晓接收器已送回阁楼';
+   if(end.firstElementChild.textContent!==line)end.firstElementChild.textContent=line;
+ }
 }

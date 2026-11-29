@@ -5,7 +5,7 @@ function readLocal(key,fallback){
 }
 function newProfile(){
   return {fish:0,tokens:0,scrap:0,workshop:{},module:'',machineLog:{},owned:['ginger','mat','empty'],skin:'ginger',bed:'mat',display:'empty',
-    nest:0,bossWins:{},keepsakes:[],exhibit:null,firstClear:false,collar:'plainCollar',head:'plainHead',pack:'plainPack',
+    nest:0,interior:'wood',showModule:true,exhibits:[],regionClears:[],firstPass:{},bossWins:{},keepsakes:[],exhibit:null,firstClear:false,collar:'plainCollar',head:'plainHead',pack:'plainPack',
     training:{reach:0,roll:0,supply:0},trainingXP:0,trainingPoints:1,album:[],records:[],expedition:null,trips:0,receipt:null,version:0};
 }
 const volatileSlots=new Map();
@@ -53,6 +53,8 @@ const goods=[
   {id:'bellCollar',type:'collar',name:'黄铜铃项圈',desc:'墨绿织带配一枚铜铃。',fish:6,color:'#a3b283'},
   {id:'nightPin',type:'head',name:'月牙耳夹',desc:'别在右耳边的银月。',tokens:1,color:'#dfcfb4'},
   {id:'fieldPack',type:'pack',name:'巡街地图卷',desc:'两道皮绳固定一卷帆布地图。',scrap:5,color:'#c1976b'},
+  {id:'dawnCrown',type:'head',name:'黎明频标',desc:'天穹之眼首胜纪念，银色双翼之间亮起晨星。',gate:'eye',color:'#ffe5b2'},
+  {id:'dawnEye',type:'display',name:'初晓接收器',desc:'来自塔顶的核心，把第一缕晨光带回阁楼。',gate:'eye',color:'#f6c993'},
   {id:'dockDisplay',type:'display',name:'港湾纪念吊钩',desc:'首次击败港湾搬运者可领取。',gate:'loader',color:'#e8b45f'},
   {id:'ink',type:'skin',name:'夜墨',desc:'炭黑毛色，银灰色下颌。',fish:6,color:'#454657'},
   {id:'snow',type:'skin',name:'初雪',desc:'象牙白毛色，浅灰色耳尖。',fish:5,tokens:1,color:'#e6dfda'},
@@ -80,6 +82,12 @@ function coat(){
   return colors[appearance('skin')]||(appearance('skin')==='ink'?['#494956','#b5b7bb','#32313b']:appearance('skin')==='snow'?['#ece4d9','#fff3db','#a5a3a4']:['#c6c4c2','#f7f4ee','#575757']);
 }
 
+const interiors={
+ wood:{name:'日式原木',timber:'#b49470',fabric:'#a0ad88',light:'#ffcf98'},
+ neon:{name:'霓虹机械',timber:'#526872',fabric:'#667998',light:'#75ead9'},
+ garden:{name:'植物花园',timber:'#8c8261',fabric:'#6f9e77',light:'#cae69b'},
+ cinema:{name:'复古影院',timber:'#75564c',fabric:'#a45763',light:'#f4bd8b'}
+};
 const nestNames=['雨巷阁楼','温暖小窝','屋顶维修站','月光之家'];
 const nestCosts=[{fish:8,scrap:4},{fish:16,scrap:12,tokens:2},{fish:24,scrap:20,tokens:4}];
 const keepsakes=[
@@ -90,6 +98,17 @@ const keepsakes=[
 ];
 const districtTints=['#e79a6b','#7cb5a8','#94c580','#d9af5a','#cc86b2','#c29c71','#9edbec','#b99dd7'];
 function catalogueSlot(slot){
+ const known=slot.regionClears||[];
+ // Earlier expeditions and classic records provide evidence of completed gates.
+ // The old firstClear flag also fired at the first district; it cannot prove a final clear.
+ const past=Math.max(slot.expedition?.stage||0,(slot.receipt?.stage||1)-1);
+ for(let i=0;i<8;i++)if(i<past||Number.isFinite(slot.records?.[i]))if(!known.includes(i))known.push(i);
+ slot.regionClears=known;
+ slot.exhibits=Array.from({length:8},(_,i)=>{
+   const id=slot.exhibits?.[i]??(Number.isInteger(slot.exhibit)&&Math.floor(slot.exhibit/4)===i?slot.exhibit:null);
+   return Number.isInteger(id)&&Math.floor(id/4)===i&&slot.keepsakes?.includes(id)?id:null;
+ });
+ if(slot.bossWins?.eye)for(const id of ['dawnCrown','dawnEye'])if(!slot.owned.includes(id))slot.owned.push(id);
  for(const id of ['plainHead','plainCollar','plainPack'])if(!slot.owned.includes(id))slot.owned.push(id);
  slot.keepsakes??=[];
  for(const stage of slot.album)if(!slot.keepsakes.includes(stage*4))slot.keepsakes.push(stage*4);

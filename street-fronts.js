@@ -148,6 +148,8 @@ function buildStreetFronts({box,ball,part,beam,sign}){
       slab(p.x+p.w/2,p.y+h/2,-12,p.w,h,32,zinc,7);
       for(const k of [.15,.85])beam(p.x+p.w*k,p.y+h,-7,p.x+p.w*k,p.y+h+12,z+1,.8,iron);
     }
+    // New districts use their local equipment behind these collision-aligned landings.
+    if(r.room&&typeof district!=='undefined'&&district?.quality&&(stage>1||r.room.landmark))return;
     if(stage===0){for(let i=0;i<5;i++)lantern(x+w*(.15+.17*i),y-47,-29)}
     if(stage===1||stage===6){
       for(const dx of [5,10])beam(x+dx,y-72,-31,x+dx,y+3,-31,stage===6?1.8:1,stage===6?'#acdbdf':'#71938a');
@@ -175,7 +177,7 @@ function buildStreetFronts({box,ball,part,beam,sign}){
     }
   }
   function storefront(r,stage){
-    if(stage>1||r.frontage%3===1){vistaBay(r,stage);return}
+    if(stage>1||r.frontage%3===1||r.room&&typeof district!=='undefined'&&district?.quality&&(r.room.landmark||r.room.zone>=2)){vistaBay(r,stage);return}
     const x=r.x,y=r.storeyY??r.y,w=r.w,m=x+w/2,k=r.frontage, rear=-34;
     const {darkLane,openBay,faceW,faceX,storefrontWidth,cx}=shopLayout(r,stage);
     // The upper rear wall meets the next storey. Narrow reveals between

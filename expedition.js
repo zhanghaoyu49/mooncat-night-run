@@ -37,6 +37,7 @@ function moduleRank(id){return run.module?.id===id?run.module.rank:0}
 function restoreRobot(e,saved){
  const kind=e.kind,rank=e.rank,maxHp=e.maxHp;
  Object.assign(e,saved,{kind,rank,maxHp});
+ if(e.boss&&saved.maxHp>0)e.maxHp=saved.maxHp;
  if(!saved.maxHp){
    const oldMax=saved.kind==='sentry'?3:2;
    e.hp=saved.hp<=0?0:Math.max(1,Math.ceil(maxHp*Math.min(1,saved.hp/oldMax)));
@@ -65,6 +66,7 @@ function projectile(x,y,v,vy=0,kind='moon'){
 }
 function roll(){
  if(state!=='play'||rollWait>0)return;
+ $('roll').setAttribute('aria-disabled','true');
  rollDir=Math.sign(dirInput())||dir;dir=rollDir;rolling=.22;rollWait=.8-trainingRank('roll')*.06;player.preciseRoll=invul<=0;invul=Math.max(invul,.24);player.dodged=false;player.hiddenBox=false;player.dive=0;
  if(perk('shade'))effects.push({kind:'shade',x:player.x,y:player.y-8,life:.40,max:.40,color:'#dfb7fa'});
  if(perk('trail'))for(let i=0;i<4;i++)effects.push({kind:'ember',x:player.x+i*13*dir,y:player.y-3,life:1.5,max:1.5,color:'#ffab65',hits:new Set()});
@@ -86,7 +88,7 @@ function updateEffects(dt){
 function freshRun(){
  const max=profile.owned.includes('heart')?5:4,perks={};
  for(const id of ['claw','magnet'])if(profile.owned.includes(id))perks[id]=1;
- return {regionVersion:2,seed:Math.floor(Math.random()*4294967295),hp:max,max,fish:0,scrap:0,log:{},module:{id:profile.module||'',rank:profile.workshop?.[profile.module]||0},rations:(profile.training.supply||0)*2+(profile.module==='canteen'?3*(profile.workshop.canteen||0):0),tokens:0,kills:0,perks,training:{...profile.training},stage:0}
+ return {edition:21,regionVersion:2,seed:Math.floor(Math.random()*4294967295),hp:max,max,fish:0,scrap:0,log:{},module:{id:profile.module||'',rank:profile.workshop?.[profile.module]||0},rations:(profile.training.supply||0)*2+(profile.module==='canteen'?3*(profile.workshop.canteen||0):0),tokens:0,kills:0,perks,training:{...profile.training},stage:0}
 }
 function randomStream(seed){return ()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}}
 let rogue=true,run=profile.expedition||freshRun(),album=profile.album,enemies=[],shots=[],treasures=[],invul=0,swipe=0,cool=0,bladeCool=0,stageRng;
@@ -107,7 +109,7 @@ function populatePatrols(){
   const r=platforms[i];
   if(rogue?(!r.room||['P','F','E'].includes(r.room.mark)):(i===0||isExit(i)||['M','C','F'].includes(r.type)))continue;
   const squad=enemies.filter(e=>e.home===i);
-  const pressLine=rogue&&district.modern&&level===5;
+  const pressLine=rogue&&district.modern&&level===5&&(!district.quality||[1,2].includes(r.room?.zone));
    const wanted=1+Number(pressLine)+Number(group++%(level<2?3:2)===0||level>=5&&r.room?.mark==='K');
   while(squad.length<wanted){
    const pick=rng();
@@ -243,8 +245,10 @@ function strike(){
  }
 }
 function fight(dt){
+ const recovering=rollWait>0;
  rolling=Math.max(0,rolling-dt);rollWait=Math.max(0,rollWait-dt);chainTime=Math.max(0,chainTime-dt);
- $('roll').setAttribute('aria-disabled',String(rollWait>0));updateEffects(dt);updateSign(dt);
+ if(recovering&&rollWait<=0)$('roll').setAttribute('aria-disabled','false');
+ updateEffects(dt);updateSign(dt);
  invul=Math.max(0,invul-dt);swipe=Math.max(0,swipe-dt);cool-=dt;bladeCool-=dt;
  if(swipe>0)meleeContact();
  if(player.attackBuffer>0){if(cool<=0){strike();player.attackBuffer=0}}
