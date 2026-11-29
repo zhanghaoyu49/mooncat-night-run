@@ -164,7 +164,11 @@ const FelineRig=(()=>{
     const sniff=habit('sniff')+habit('eat')+habit('drink')+habit('hunt')+digging*.6,knead=habit('knead');
     const grooming=habit('groom');
     const strikeTime=!indoors&&swipe>0?unitRange(1-swipe/clawBeat().active):1;
-    const attack=ramp(0,.3,strikeTime)*(1-ramp(.34,1,strikeTime));
+    // A point-blank contact can happen on the very first attack tick.
+    // Hold the extended forepaw for its impact, then ease into recovery.
+    const connected=!indoors&&swipe>0&&swingAccent>0;
+    const extension=connected?1-(1-strikeTime)*.68:strikeTime;
+    const attack=ramp(0,.3,extension)*(1-ramp(.34,1,extension));
     const breath=Math.sin(clock*(sleep?1.65:2.9))*.13;
     const air=p.ground?0:Math.tanh(p.vy/120);
     const landing=p.ground?unitRange((p.land||0)/.115):0;

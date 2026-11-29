@@ -3,7 +3,36 @@ const $=id=>document.getElementById(id),canvas=$('world'),g=canvas.getContext('2
 const H=224,held=new Set(),dirInput=()=>stickX||(Number(held.has('right'))-Number(held.has('left')));
 let W=448,state='intro',level=0,platforms=[],items=[],motes=[],player,cam=0,clock=0,elapsed=0,checkpoint=0,audioCtx,mute=false,dir=1;
 let records=profile.records,streetRoute;
-function tone(freq,dur=.09){if(mute)return;try{audioCtx??=new (window.AudioContext||window.webkitAudioContext)();audioCtx.resume();const o=audioCtx.createOscillator(),a=audioCtx.createGain();o.type='triangle';o.frequency.setValueAtTime(freq,audioCtx.currentTime);a.gain.setValueAtTime(.065,audioCtx.currentTime);a.gain.exponentialRampToValueAtTime(.001,audioCtx.currentTime+dur);o.connect(a);a.connect(audioCtx.destination);o.start();o.stop(audioCtx.currentTime+dur)}catch{}}
+function tone(freq,dur=.09,end=freq,wave='triangle',volume=.065){
+ if(mute)return;
+ try{
+   audioCtx??=new (window.AudioContext||window.webkitAudioContext)();
+   if(audioCtx.state==='suspended')audioCtx.resume().catch(()=>{});
+   const t=audioCtx.currentTime,o=audioCtx.createOscillator(),a=audioCtx.createGain();
+   o.type=wave;o.frequency.setValueAtTime(freq,t);o.frequency.exponentialRampToValueAtTime(end,t+dur);
+   a.gain.setValueAtTime(.001,t);a.gain.exponentialRampToValueAtTime(volume,t+.003);
+   a.gain.exponentialRampToValueAtTime(.001,t+dur);o.connect(a);a.connect(audioCtx.destination);
+   o.onended=()=>{o.disconnect();a.disconnect()};o.start(t);o.stop(t+dur);
+ }catch{}
+}
+const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const savedFeel=readLocal('mooncat-impact-preferences',{})||{};
+const feedbackPrefs={
+ shake:[0,.5,1].includes(savedFeel.shake)?savedFeel.shake:reducedMotion?0:.5,
+ softFlash:typeof savedFeel.softFlash==='boolean'?savedFeel.softFlash:reducedMotion
+};
+function updateFeedbackSettings(){
+ $('shakeLevel').textContent='镜头震动　'+Math.round(feedbackPrefs.shake*100)+'%';
+ $('softFlash').textContent='柔和闪光　'+(feedbackPrefs.softFlash?'开':'关');
+ $('softFlash').setAttribute('aria-pressed',String(feedbackPrefs.softFlash));
+}
+function saveFeedbackSettings(){
+ updateFeedbackSettings();
+ try{localStorage.setItem('mooncat-impact-preferences',JSON.stringify(feedbackPrefs))}catch{}
+}
+$('shakeLevel').onclick=()=>{feedbackPrefs.shake=feedbackPrefs.shake===1?0:feedbackPrefs.shake+.5;saveFeedbackSettings()};
+$('softFlash').onclick=()=>{feedbackPrefs.softFlash=!feedbackPrefs.softFlash;saveFeedbackSettings()};
+updateFeedbackSettings();
 function burst(x,y,color){for(let i=0;i<8;i++)motes.push({x,y,color,vx:(i-3.5)*12,vy:-12-Math.random()*32,life:.38})}
 function reset(){
  $('arena').dataset.adventure=rogue?'expedition':'classic';
@@ -35,7 +64,7 @@ function pressControl(action, source) {
   held.add(action);
   if (controls.includes(action)) $(action).classList.add('on');
   if (action === 'jump') leap();
-  if (action === 'attack') {if(cool>0)player.attackBuffer=.14;else strike()}
+  if (action === 'attack') {if(cool>0)player.attackBuffer=hitStop>0?Math.max(.14,cool+1/120):.14;else strike()}
   if (action === 'roll') roll();
 }
 
@@ -50,6 +79,7 @@ function releaseControl(source) {
 
 function clearControls() {
   centerStick();
+  if(player)player.attackBuffer=0;
   activeInputs.clear();
   held.clear();
   for (const id of controls) $(id).classList.remove('on');
@@ -316,8 +346,9 @@ function frame(t){
    const room=platforms[player.on]?.room||platforms[player.on]?.host;
    if(room){const place=stages[level].name+' · '+neighborhoodNames[level][room.zone];if($('place').textContent!==place)$('place').textContent=place}
  }
- const dt=last?Math.min(.09,(t-last)/1000):0;last=t;
+ const realDt=last?Math.max(0,(t-last)/1000):0,dt=Math.min(.09,realDt);last=t;
  if(state!=='paused')clock+=dt;
+ impactTrauma=state==='play'?Math.max(0,impactTrauma-realDt*3.7):0;
  if(state==='play'){
    const slices=Math.max(1,Math.ceil(dt*120));
    for(let i=0;i<slices&&state==='play';i++){

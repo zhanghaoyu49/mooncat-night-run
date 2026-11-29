@@ -47,6 +47,25 @@ function restoreRobot(e,saved){
 let rolling=0,rollWait=0,rollDir=1,chain=0,chainTime=0,effects=[];
 const swingHits=new Set();
 let swingDir=1,lastClawX=0,lastClawY=0,hitStop=0,legacyFoes=0;
+// Contact accents are mixed once per swing, even when it crosses several chassis.
+const impactCues={
+ armor:{priority:1,color:'#aebdc7',trauma:.07,pitch:680,end:320,wave:'triangle'},
+ claw:{priority:2,color:'#ffdeb1',trauma:.17,pitch:410,end:148,wave:'triangle'},
+ rake:{priority:3,color:'#ffc784',trauma:.24,pitch:520,end:210,wave:'triangle'},
+ finisher:{priority:4,color:'#ffaf67',trauma:.54,pitch:175,end:58,wave:'sine'},
+ weak:{priority:5,color:'#a1ffdf',trauma:.39,pitch:1050,end:440,wave:'triangle'},
+ counter:{priority:6,color:'#85f6ff',trauma:.63,pitch:780,end:185,wave:'triangle'},
+ stomp:{priority:2,color:'#a9e1d9',trauma:.20,pitch:600,end:840,wave:'sine'},
+ dive:{priority:5,color:'#ffba7b',trauma:.70,pitch:235,end:56,wave:'sine'}
+};
+let impactTrauma=0,swingAccent=0;
+function playContact(kind){
+ const cue=impactCues[kind];
+ impactTrauma=Math.min(.92,impactTrauma+cue.trauma);
+ const weight=cue.trauma>.45;
+ tone(cue.pitch,weight?.115:.068,cue.end,cue.wave,weight?.083:.054);
+ if(weight||kind==='weak')tone(kind==='counter'?1420:kind==='weak'?1580:690,.046,310,'triangle',.033);
+}
 const clawBeats=[
  {reach:43,above:17,below:12,active:.125,recovery:.205,stagger:.17},
  {reach:48,above:21,below:14,active:.15,recovery:.23,stagger:.20},
@@ -56,7 +75,7 @@ function clawBeat(){return clawBeats[Math.max(0,chain-1)]}
 function clawReach(){return clawBeat().reach*(1+.05*trainingRank('reach'))}
 function pickupBonus(){return perk('magnet')*6+2*trainingRank('nose')+3*moduleRank('antenna')}
 function trainingRank(key){return run.training?.[key]||0}
-function resetCombat(){lastMachine=null;hitStop=0;swingHits.clear();rolling=rollWait=chain=chainTime=0;effects=[]}
+function resetCombat(){lastMachine=null;hitStop=impactTrauma=swingAccent=0;swingHits.clear();rolling=rollWait=chain=chainTime=0;effects=[]}
 function pulse(x,y,r,damage,color){
  effects.push({kind:'pulse',x,y,r,life:.24,max:.24,color});
  for(const e of enemies)if(e.hp>0&&Math.hypot(e.x-x,e.y-y)<r)hitEnemy(e,damage,{style:'pulse',color});
@@ -169,7 +188,7 @@ function finishExpedition(dead){
 }
 function takeHit(fall){
  if(!fall&&invul>0)return;
- run.hp--;tone(115);burst(player.x,player.y-8,'#ff919b');hud();
+ run.hp--;impactTrauma=Math.max(impactTrauma,.46);tone(146,.13,66,'triangle',.075);burst(player.x,player.y-8,'#ff919b');hud();
  if(run.hp<=0){
   if(rogue)finishExpedition(true);
   else{respawn();run.hp=run.max;invul=1.5;hud()}
@@ -177,7 +196,7 @@ function takeHit(fall){
  }
  if(fall)respawn();invul=1.5+.12*moduleRank('lining');
 }
-function hitEnemy(e,damage,{style='claw',stagger=.19,facing=0,color='#a8efff'}={}){
+function hitEnemy(e,damage,{style='claw',stagger=.19,facing=0,color='#a8efff',contact=''}={}){
  if(e.hp<=0)return;
  if(e.boss){damage=guardianDamage(e,damage);if(!damage)return}
  lastMachine=e;lastImpactAt=clock;
@@ -186,9 +205,14 @@ function hitEnemy(e,damage,{style='claw',stagger=.19,facing=0,color='#a8efff'}={
  e.stun=Math.max(e.stun||0,stagger*(1+.18*moduleRank('breaker'))/(1+.12*((e.rank||1)-1)));
  e.recoil=d;e.wind=0;e.lunge=0;e.rest=Math.max(e.rest||0,.24);
  e.offset=Math.max(-15,Math.min(15,(e.offset||0)+d*(heavy?9:4)));
- effects.push({kind:'impact',x:e.x,y:e.y,dir:d,style,life:heavy?.23:.16,max:heavy?.23:.16,color});
- burst(e.x,e.y,color);
- if(e.hp>0)return;
+ const spec=chassis[e.kind],vertical=contact==='stomp'||contact==='dive';
+ const x=contact&&!vertical?e.x-d*spec.w*.8:e.x;
+ const y=vertical?e.y-spec.h:contact?Math.max(e.y-spec.h,Math.min(e.y+spec.h,player.y-9)):e.y;
+ const life=heavy||contact==='counter'?.23:.16;
+ if(!contact||vertical||swingHits.size<=5)
+   effects.push({kind:'impact',x,y,dir:d,style,contact,life,max:life,color:impactCues[contact]?.color||color});
+ if(!contact)burst(x,y,color);
+ if(e.hp>0)return true;
  effects.push({kind:'wreck',x:e.x,y:e.y,life:.44,max:.44,color:chassis[e.kind].color,dir:d});
  run.kills++;run.fish++;
  if(rogue){
@@ -197,9 +221,11 @@ function hitEnemy(e,damage,{style='claw',stagger=.19,facing=0,color='#a8efff'}={
    run.scrap=(run.scrap||0)+e.salvaged;
    const medic=moduleRank('medic');if(medic&&run.kills%(10-2*medic)===0)run.hp=Math.min(run.hp+1,run.max);
  }
- tone(heavy?360:490,.08);hud();
+ if(!contact)tone(heavy?360:490,.08);
+ hud();
  if(e.boss)recordGuardian(e);
  if(perk('bloom'))pulse(e.x,e.y,34,1,'#ffc57e');
+ return true;
 }
 function meleeContact(){
  const beat=clawBeat(),reach=clawReach(),facing=swingDir;
@@ -207,19 +233,21 @@ function meleeContact(){
  const fromX=lastClawX*facing,toX=player.x*facing;
  const left=Math.min(fromX,toX)-4,right=Math.max(fromX,toX)+reach;
  const top=Math.min(lastClawY,player.y)-9-above,bottom=Math.max(lastClawY,player.y)-9+beat.below;
- let impact=false;
+ let accent=null;
  for(const e of enemies){
-  if(e.hp<=0||swingHits.has(e)||player.dive>0)continue;
+  if(e.hp<=0||e.mode==='sleep'||swingHits.has(e)||player.dive>0)continue;
   const ex=e.x*facing,halfW=chassis[e.kind].w,halfH=chassis[e.kind].h;
   if(ex+halfW<left||ex-halfW>right||e.y+halfH<top||e.y-halfH>bottom)continue;
   if(attackPathBlocked(player.x,player.y-9,e.x,e.y))continue;
-  swingHits.add(e);impact=true;
+  swingHits.add(e);
   const weak=weakPoint(e),counter=!!player.counterSwing;
-  if(weak){tone(840,.06);marketNotice('弱点命中')}
+  const contact=counter?'counter':weak?'weak':e.boss&&e.mode!=='open'?'armor':['claw','rake','finisher'][chain-1]||'claw';
+  if(weak)marketNotice('弱点命中');
   if(weak&&chain===3)evolve('frost');
   if(counter)flameCounter(e);
-  hitEnemy(e,1+perk('claw')+Number(chain===3)+Number(weak&&!e.boss)+Number(counter)*2,{style:chain===3?'heavy':'claw',facing,
-    stagger:beat.stagger+((weak||counter)?.24:0)+(chain===2&&perk('sweep')?.14:0),color:chain===3?'#ffbe73':'#fff1c4'});
+  const damaged=hitEnemy(e,1+perk('claw')+Number(chain===3)+Number(weak&&!e.boss)+Number(counter)*2,{style:chain===3?'heavy':'claw',facing,
+    contact,stagger:beat.stagger+((weak||counter)?.24:0)+(chain===2&&perk('sweep')?.14:0),color:chain===3?'#ffbe73':'#fff1c4'});
+  if(damaged&&(!accent||impactCues[contact].priority>impactCues[accent].priority))accent=contact;
   if(chain===3&&hasEvolution('frost')&&!player.frostUsed){
     player.frostUsed=true;effects.push({kind:'pulse',x:e.x,y:e.y,r:38,life:.32,max:.32,color:'#9ce5ff'});
     for(const foe of enemies)if(foe.hp>0&&Math.hypot(foe.x-e.x,foe.y-e.y)<38){foe.frozen=1;foe.wind=foe.lunge=0}
@@ -228,7 +256,11 @@ function meleeContact(){
  }
  strikeFixtures(left,right,top,bottom,facing);
  lastClawX=player.x;lastClawY=player.y;
- if(impact){hitStop=Math.max(hitStop,chain===3?.044:.024);tone(chain===3?112:155,.045)}
+ if(accent){
+   // Simultaneous contacts share one stop; a later distinct impact can kick again.
+   hitStop=Math.max(hitStop,chain===3?.044:.024);
+   if(impactCues[accent].priority>swingAccent){playContact(accent);swingAccent=impactCues[accent].priority}
+ }
 }
 function strike(){
  if(state!=='play'||cool>0)return;
@@ -237,7 +269,8 @@ function strike(){
  player.hiddenBox=false;player.counterSwing=player.counter>0;player.counter=0;player.frostUsed=player.flameUsed=false;
  startPounce();
  const beat=clawBeat();cool=beat.recovery*(1-.02*trainingRank('rhythm')-.03*moduleRank('capacitor'))/(1+perk('haste')*.2);swipe=beat.active;
- lastClawX=player.x;lastClawY=player.y;swingHits.clear();meleeContact();tone(210+chain*55,.055);
+ lastClawX=player.x;lastClawY=player.y;swingHits.clear();swingAccent=0;meleeContact();
+ if(!swingAccent)tone(260+chain*48,.045,180,'sine',.035);
  if(chain===3&&perk('quake'))pulse(player.x+swingDir*12,player.y-5,48,2,'#ffcf87');
  if(bladeCool<=0&&(perk('fan')||perk('returning')||perk('frost'))){
   for(const vy of perk('fan')?[-52,0,52]:[0])shots.push(projectile(player.x+7*swingDir,player.y-10,220*swingDir,vy));

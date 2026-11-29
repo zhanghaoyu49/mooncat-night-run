@@ -594,7 +594,7 @@ const NeonCity = (() => {
     const x=e.x,y=e.y,d=e.aim,r=platforms[e.home],phase=guardianPhase(e);
     const warn=e.mode==='warn',open=e.mode==='open',glow=open?'#80ffdf':warn?'#ff6a43':'#ffbc70';
     if(e.boss==='loader'){
-      const paint=e.hp<=0?'#8b785e':e.flash>.07?'#ffeac5':'#c7963d';
+      const paint=e.hp<=0?'#8b785e':e.flash>.07&&!feedbackPrefs.softFlash?'#ffeac5':'#c7963d';
       const raise=warn&&e.move==='slam'?12*(1-Math.min(1,e.timer/1.15)):e.hp<=0?-3:0;
       const travel=e.mode==='attack'&&e.move==='charge'?clock*16:0;
       part('pad',x,y+6,0,34,11,15,'#384043');
@@ -623,7 +623,8 @@ const NeonCity = (() => {
         beam(x+6*Math.cos(a),y+6*Math.sin(a),8,x+13*Math.cos(a+.23),y+13*Math.sin(a+.23),4,.65,open?'#b5ffde':'#ffae76',.3,.85)}
       ball(x,y,0,27,27,20,'#394957',.74);
       ball(x,y,9,19,19,7,open?'#d7fff6':'#8896ac');
-      ball(x,y,13,open?12:8,open?12:8,3,glow,.3,1.4);
+      const flare=open&&e.flash>0?Math.min(1,e.flash/.15):0;
+      ball(x,y,13,open?12+2.2*flare:8,open?12-1.6*flare:8,3,glow,.3,feedbackPrefs.softFlash?.65:1.4);
       for(let j=0;j<8-phase;j++){const a=elapsed*.56+j*Math.PI/3.5;
         const radius=19+Number(open)*3;
         part('pad',x+radius*Math.cos(a),y+radius*Math.sin(a),0,8,3,6,'#b0a49a',.75,0,a+Math.PI/2)}
@@ -640,8 +641,9 @@ const NeonCity = (() => {
     const spec=chassis[e.kind],x=e.x,y=e.y;
     const jam=e.stun>0,warning=e.wind>0;
     const d=warning||e.lunge>0?e.aim:Math.sign(player.x-x)||1;
-    const recoil=jam?(e.recoil||1)*Math.min(1,e.stun*6):0;
-    const shell=e.frozen>0?'#add7eb':e.flash>.07?'#fff4d9':spec.color;
+    const kick=Math.min(1,(e.flash||0)/.15);
+    const recoil=jam?(e.recoil||1)*(.34*Math.min(1,e.stun*6)+.92*kick*kick):0;
+    const shell=e.frozen>0?'#add7eb':e.flash>.07&&!feedbackPrefs.softFlash?'#ffddad':spec.color;
     const lamp=e.frozen>0?'#b3eeff':jam?'#f7fcff':warning?'#ff593e':'#9ef3dd';
     const slant=recoil*.29,ax=x+recoil*1.8,ay=y+(jam?1:0);
     if(e.kind==='rover'){
@@ -760,20 +762,48 @@ const NeonCity = (() => {
           }
         }else if(f.kind==='impact'){
           const t=1-f.life/f.max;
+          if(f.contact){
+            const cue=impactCues[f.contact],down=f.contact==='dive'||f.contact==='stomp',strong=cue&&cue.trauma>=.38;
+            const count=strong?7:3,spread=strong?1.9:1.1;
+            const bright=feedbackPrefs.softFlash?.22:1.05;
+            for(let j=0;j<count;j++){
+              const angle=-Math.PI/2+(j/(count-1)-.5)*spread+(down?0:f.dir*.75);
+              const dx=Math.cos(angle),dy=Math.sin(angle),length=(strong?13:8)*(j%2?.68:1);
+              const radius=1+(1-(1-t)**2)*length,tail=Math.max(.6,radius-(1-t)*4);
+              beam(f.x+dx*tail,f.y+dy*tail,6,f.x+dx*radius,f.y+dy*radius,6,.28+(1-t)*.35,c,.24,bright);
+            }
+            if(f.contact==='counter'||f.contact==='weak'){
+              const r=2+6*t;
+              for(const side of [-1,1])beam(f.x+side*r,f.y-.66*r,7,f.x+side*(r+2),f.y-.66*r-2,7,.55,c,.18,bright);
+            }
+            continue;
+          }
           if(f.style==='heavy'||f.style==='pulse')arc(f.x,f.y,5,2+9*t,0,Math.PI*2,c,.55);
           for(let j=-1;j<=1;j++)beam(f.x+f.dir*(3+t*7),f.y+j*(2+t*4),5,f.x+f.dir*(9+t*10),f.y+j*(5+t*7),5,.55,f.color,.2,1.2);
         }else ball(f.x,f.y,3,6,f.kind==='ember'?6:9,4,c,.2,.65);
       }
       if(swipe>0){
         const t=1-swipe/clawBeat().active,d=swingDir,reach=clawReach(),y=player.y-9;
-        const color=player.counterSwing?'#9cfff1':player.dive>0?'#ffb07f':chain===3?'#ffcd85':'#d7ffea';
-        for(let j=0;j<3;j++){
-          const xx=player.x+d*(8+j*2),lift=chain===2?-1:1;
-          let px=xx,py=y-lift*(6+j);
+        const extension=swingAccent?1:Math.min(1,.26+5*t);
+        const fade=Math.min(1,(1-t)*3);
+        const counter=player.counterSwing,heavy=chain===3;
+        const color=counter?'#61eddb':heavy?'#ff9452':chain===2?'#f2c485':'#e5d9b2';
+        const strands=heavy?3:2;
+        // End the stroke on the struck plating. The far edge of the damage
+        // volume can extend well beyond a nearby opponent.
+        const first=swingAccent?swingHits.values().next().value:null;
+        const distance=first?Math.max(13,Math.min(reach,d*(first.x-player.x)-chassis[first.kind].w*.6)):reach;
+        for(let j=0;j<strands;j++){
+          let px=player.x+d*7,py=y+j*1.9;
           for(let k=1;k<=6;k++){
-            const u=k/6,x=xx+d*(reach-8-j*3)*Math.sin(u*1.64);
-            const yy=y+lift*((18+4*t)*u*u-11*Math.sin(u*Math.PI)+j*2-5+t*5);
-            beam(px,py,5,x,yy,5,(1-.45*u)*(.8-.4*t),color,.1,1.4);px=x;py=yy;
+            const u=k/6,arch=Math.sin(u*Math.PI);
+            const xx=player.x+d*(7+(distance-7)*u*extension);
+            const stroke=counter?(j?-7+13*u:7-13*u):heavy?7*u-12*arch:
+              chain===2?4-10*u-4*arch:-3+5*u-2.8*arch;
+            const yy=y+stroke+j*1.6+2*t;
+            const width=(heavy?.95:counter?.75:.50)*(1-.55*u)*fade;
+            beam(px,py,5,xx,yy,5,width,color,.16,feedbackPrefs.softFlash?.24:counter?.83:.62);
+            px=xx;py=yy;
           }
         }
       }
@@ -782,7 +812,7 @@ const NeonCity = (() => {
     const floor=platforms.filter(r=>!r.recessed&&r.crack!==0&&p.x>=r.x&&p.x<=r.x+r.w&&r.y>=p.y-.2).reduce((a,r)=>Math.min(a,r.y),Infinity);
     if(!p.hiddenBox&&floor-p.y<50)ball(p.x,floor-.16,1,15/(1+(floor-p.y)*.025),.27,5.3,'#1e2729',.25);
     if(guardian?.boss==='loader'&&guardian.hp<=0)guardianModel(guardian);
-    if(!player.hiddenBox&&(invul<=0||rolling>0||Math.floor(invul*12)%2===0))catModel();
+    if(!player.hiddenBox&&(invul<=0||rolling>0||feedbackPrefs.softFlash||Math.floor(invul*12)%2===0))catModel();
     for(const m of motes)box(m.x,m.y,4,1.1,1.2,1,m.color,.18,.65);
   }
   function arc(x,y,z,r,a,b,c,width){
@@ -817,7 +847,12 @@ const NeonCity = (() => {
     }
     if(!indoors&&guardian?.boss==='loader'&&guardian.move==='slam'&&guardian.mode==='attack'&&Math.abs(player.x-guardian.x)<135){
       const age=guardian.duration-guardian.timer;
-      if(age<.19)camera[1]+=.93*Math.sin(age*92)*(1-age/.19);
+      if(age<.19)camera[1]+=feedbackPrefs.shake*1.5*.93*Math.sin(age*92)*(1-age/.19);
+    }
+    if(!indoors&&state==='play'&&impactTrauma>0&&feedbackPrefs.shake){
+      const amplitude=impactTrauma**2*feedbackPrefs.shake;
+      camera[0]+=3.1*amplitude*Math.sin(clock*87+.5);
+      camera[1]+=2.3*amplitude*Math.sin(clock*112);
     }
     if(!indoors&&oldPlatforms!==platforms){
       sectorCache.clear();

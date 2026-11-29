@@ -12,7 +12,7 @@ function saveExpedition(){
   run.snapshot={layout:run.regionVersion===2?4:3,market:market?{sign:{...market.sign,hits:[...(market.sign.hits||[])]},fuseBroken:market.fuse.broken}:null,stage:level,phase:state==='draft'?'draft':'field',player:{...player,bounced:[...(player.bounced||[])],noticeTime:0,jumpBuffer:0,attackBuffer:0},
     checkpoint,elapsed,dir,cam,camY,invul,lit:district.lit,
     items:items.map(i=>i.taken),loot:treasures.map(i=>i.taken),
-    combat:{shots:encodeObjects(shots),effects:encodeObjects(effects),swung:Array.from(swingHits,e=>enemies.indexOf(e)),rolling,rollDir,rollWait,swipe,chain,chainTime,cool,bladeCool,swingDir,lastClawX,lastClawY},
+    combat:{shots:encodeObjects(shots),effects:encodeObjects(effects),swingAccent,swung:Array.from(swingHits,e=>enemies.indexOf(e)),rolling,rollDir,rollWait,swipe,chain,chainTime,cool,bladeCool,swingDir,lastClawX,lastClawY},
     floors:platforms.map(r=>[r.x,r.crack]),foes:enemies.map(e=>({...e}))};
   profile.expedition=run;lastSaveAt=performance.now();return writeSlot();
 }
@@ -44,6 +44,7 @@ function restoreField(){
     if(legacy){swipe=0;cool=0}
     shots=decodeObjects(s.combat.shots);effects=decodeObjects(s.combat.effects);
     for(const i of s.combat.swung)if(enemies[i])swingHits.add(enemies[i]);
+    swingAccent=swipe>0?(s.combat.swingAccent??Number(swingHits.size>0)):0;
   }
   hud();
 }

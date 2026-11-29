@@ -129,12 +129,13 @@ function robotLanding(p,prev,landing){
  const index=enemies.indexOf(first),dive=p.dive>0;
  if(dive&&p.fromStomp)evolve('hunter');
  if(dive)flameCounter(first);
- hitEnemy(first,dive?3+moduleRank('gravity')+(p.counterSwing?2:0):1,{style:dive?'heavy':'stomp',stagger:dive?.55:.27,color:dive?'#ffc382':'#acefe1'});
+ const contact=dive?'dive':'stomp';
+ const damaged=hitEnemy(first,dive?3+moduleRank('gravity')+(p.counterSwing?2:0):1,{contact,style:dive?'heavy':'stomp',stagger:dive?.55:.27,color:dive?'#ffc382':'#acefe1'});
  if(dive&&hasEvolution('hunter'))pulse(p.x,top,26,1,'#bbf2db');
  p.y=top;p.vy=dive?-65:hasEvolution('hunter')?-184:-160;
  p.fromStomp=!dive;p.dive=0;p.kickTime=0;p.jumps=Math.max(1,p.jumps);p.ground=false;p.on=-1;
  (p.bounced??=[]).push(index);
- hitStop=Math.max(hitStop,dive?.042:.018);tone(dive?122:710,.08);
+ if(damaged){hitStop=Math.max(hitStop,dive?.042:.018);playContact(contact)}
  return true;
 }
 function strikeFixtures(left,right,top,bottom,facing){
@@ -167,7 +168,7 @@ function enemyAttackContact(){
  if(rolling>.12&&!player.dodged&&player.preciseRoll){
    player.dodged=true;player.counter=1.65;
    effects.push({kind:'pulse',x:player.x,y:player.y-8,r:16,life:.20,max:.20,color:'#b8fff3'});
-   tone(920,.09);marketNotice('极限闪避 · 下一爪强化');
+   tone(720,.085,1310,'sine',.067);marketNotice('极限闪避 · 下一爪强化');
  }
  takeHit(false);
 }
