@@ -62,18 +62,20 @@ const NeonCity = (() => {
   precision highp float;in vec3 P;in vec3 N;in vec2 U;flat in vec4 C;flat in vec4 M;
   ${shadowProjection}
   uniform sampler2D shadeDepth;uniform float tick;
-  uniform bool economical;uniform sampler2D regionAtlas;uniform sampler2D loftAtlas;uniform sampler2D labels;uniform sampler2D materials;uniform sampler2D alleyMats;uniform sampler2D shops;uniform vec4 subject;uniform bool indoors;uniform vec4 lights[6];uniform vec3 accent;uniform vec3 secondary;uniform vec4 camera;
+  uniform bool economical;uniform sampler2D loftAtlas;uniform sampler2D labels;uniform sampler2D materials;uniform sampler2D alleyMats;uniform vec4 subject;uniform bool indoors;uniform vec4 lights[6];uniform vec3 accent;uniform vec3 secondary;uniform vec4 camera;
   out vec4 col;
   float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*4375.5453);}
   float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}
   void main(){
     vec3 n=normalize(N),v=normalize(vec3(camera.xy-P.xy+vec2(72,-120),610.-P.z));
     float metal=M.x,emit=C.a; vec3 base=C.rgb;
+    if(M.z>1.){
+
+      float rim=max(0.,dot(n,normalize(vec3(-.4,-.65,-.5))));
+      col=vec4(base*(.27+.25*rim+emit*.52)+secondary*(.035*rim),M.z-1.);return;
+    }
     float grime=noise(P.xy*.31+P.z*.13),grain=h(floor((P.xy+P.z*.52)*3.));
-    if(metal>11.5){
-      vec2 uv=(vec2(mod(M.y,2.),floor(M.y*.5))+.008+.984*U)/vec2(2.,4.);
-      col=vec4(texture(regionAtlas,uv).rgb*.77+vec3(.014,.019,.025),1.);return;
-    }else if(metal>10.5){
+    if(metal>10.5){
       float nap=noise(P.xy*5.+P.z*.7);
       base*=.93+.09*nap;metal=.08;
     }else if(metal>9.5){
@@ -85,10 +87,6 @@ const NeonCity = (() => {
       vec2 st=n.y<-.65?vec2(1.-U.y,U.x):U;
       base=texture(loftAtlas,(tile+.004+.992*st)*.5).rgb;
       metal=.08;
-    }else if(metal>7.5){
-      vec2 tile=vec2(mod(M.y,2.),floor(M.y/2.));
-      vec3 paint=texture(shops,(tile+.003+.994*U)*.5).rgb;
-      base=paint*1.13+.016;metal=.24;emit=.21+smoothstep(.38,.76,max(paint.r,max(paint.g,paint.b)))*.21;
     }else if(metal>5.5){
       vec2 facade=vec2(abs(n.z)>.5?P.x:P.z,P.y);
       vec2 grid=facade/vec2(8.,11.);vec2 cell=floor(grid),f=fract(grid);
@@ -125,7 +123,8 @@ const NeonCity = (() => {
         float dist=length(lights[j].xyz-P);
         light+=mix(secondary,accent,step(0.,lights[j].w))*.23*abs(lights[j].w)/(1.+dist*dist*.0019);
       }
-      col=vec4(base*(light+emit),1.);return;
+      float air=indoors?0.:smoothstep(38.,420.,-P.z)*.53;
+      col=vec4(mix(base*(light+emit),mix(accent*.16,vec3(.12,.17,.22),.65),air),1.);return;
     }
     float edge=pow(1.-max(0.,dot(n,v)),3.);
     vec3 key=normalize(vec3(-.42,-.8,.65));
@@ -178,7 +177,12 @@ const NeonCity = (() => {
         vec3 q=lights[j].xyz;
         vec2 delta=ray-(q.xy-camera.xy+q.z*vec2(-.13,.23))/(1.-q.z/610.);
         float halo=exp(-length(delta*vec2(.85,1.20))*.075)*smoothstep(-2.,10.,q.z-P.z);
-        lit+=halo*abs(lights[j].w)*.037*mix(secondary,accent,step(0.,lights[j].w));
+        vec3 dye=mix(secondary,accent,step(0.,lights[j].w));
+        float below=delta.y;
+        float lateral=delta.x/(3.+max(below,0.)*.21);
+        float shaft=exp(-lateral*lateral)
+          *smoothstep(-1.,5.,below)*(1.-smoothstep(13.,54.,below))*smoothstep(1.,46.,q.z-P.z);
+        lit+=(halo*.037+shaft*.041)*abs(lights[j].w)*dye;
       }
     }
     lit/=1.+.19*max(0.,max(lit.r,max(lit.g,lit.b))-.65);
@@ -192,6 +196,8 @@ const NeonCity = (() => {
   out vec4 col;void main(){
     float horizon=pow(1.-uv.y,1.6);
     vec3 zenith=vec3(.038,.075,.113),haze=mix(vec3(.18,.26,.32),accent*.45,.28);
+    if(climate==2.){zenith=vec3(.085,.14,.23);haze=vec3(.34,.47,.50);}
+    if(climate==3.){zenith=vec3(.17,.16,.22);haze=vec3(.57,.37,.30);}
     if(climate==7.){zenith=vec3(.13,.17,.27);haze=vec3(.67,.43,.36);}
     float veil=.009*sin(uv.y*16.+uv.x*3.)+.006*sin(uv.y*70.-uv.x*8.);
     col=vec4(mix(zenith,haze,horizon)+veil,1.);
@@ -297,6 +303,17 @@ const NeonCity = (() => {
   }
   function routeBay(r){
     if(r.marketWall||r.alleyWall){maintenancePier(r);return}
+    if(r.room||(!rogue&&!r.shopProp&&r.site!=='road'&&r.w>72)){
+      const cool=level===1||level===6||r.frontage%3===2;
+      const x=r.x+r.w*(cool?.37:.59),y=r.y-(cool?29:33);
+      const housing=['#706450','#4e6965','#668e82','#937d58','#80606d','#86755e','#829b9e','#686a7a'][level];
+      for(const dx of [-5.2,5.2])beam(x+dx,y-7,-27,x+dx,y-2,-17,.45,housing);
+      box(x,y-1,-16,14,2.3,5.2,housing,.6);
+      box(x,y+.3,-14.9,11.5,.54,3.2,cool?themes[level][0]:themes[level][1],.12,1.5);
+    }
+    if(r.room?['R','E','F','P'].includes(r.room.mark):!rogue&&r.frontage%3===0&&!r.shopProp&&r.w>72&&r.site!=='road'){
+      geometry.installation(level,r);
+    }
     // Only the deck of the shuttle or the breakaway planks moves. Its supporting
     // wall, rail and fixings remain part of the static building.
     if(r.shopProp||r.site==='road')return;
@@ -666,7 +683,7 @@ const NeonCity = (() => {
 
   const geometry=buildScenery({box,ball,part,beam,sign}),names=['box','orb','tube','cone','pad','shade'];
   const sectorCache=new Map();
-  let chunks=[],oldPlatforms=null,loftKey='',loftData,portraitBlend=0,cameraTime=0;
+  let chunks=[],foregroundBays=[],oldPlatforms=null,loftKey='',loftData,portraitBlend=0,cameraTime=0;
   function buildStatic(build){
     target=batch();build();for(const key of names)target[key]=new Float32Array(target[key]);
     return target;
@@ -674,7 +691,7 @@ const NeonCity = (() => {
   function sceneFor(cw,ch){
     const indoors=state==='home',roomH=110,roomW=roomH*cw/ch;
     const t=indoors?['#ffd4a1','#b5c8ca']:themes[level];
-    const zoom=.79, vw=W*zoom,vh=H*zoom;
+    const zoom=.89, vw=W*zoom,vh=H*zoom;
     const follow=(p,center,width)=>Math.max(p-width*.33,Math.min(p+width*.33,center));
     const dt=Math.min(.09,Math.max(0,clock-cameraTime));cameraTime=clock;
     const inspecting=indoors&&homeTab==='skin'?1:0;
@@ -690,24 +707,40 @@ const NeonCity = (() => {
       camera[1]=Math.min(camera[1],Math.max(player.y-46,floor-33));
     }
     if(!indoors&&oldPlatforms!==platforms){
+      sectorCache.clear();
       chunks=platforms.map((r,i)=>({r,data:buildStatic(()=>{routeBay(r)})}));
+      foregroundBays=[];
+      for(const r of platforms){
+        if(!r.room&&(rogue||r.shopProp||r.w<72||r.site==='road'))continue;
+        const positions=r.w>205?[.08,.86]:[r.frontage%2?.12:.84];
+        for(const fraction of positions){
+          const x=r.x+r.w*fraction,y=r.storeyY??r.y;
+          foregroundBays.push({x,y,data:buildStatic(()=>geometry.foreground(level,x,y))});
+        }
+      }
       oldPlatforms=platforms;
     }
     const visible=[],base=indoors?184:(rogue?district.height+32:230);
-    for(const layer of (indoors?[1,0]:[])){
+    for(const layer of (indoors?[1,0]:[1])){
       const spacing=layer?100:69,z=layer?-365:-178,center=camera[0]+z*.13;
       const spread=camera[2]*.53*(1-z/610)+spacing;
       for(let i=Math.floor((center-spread)/spacing);i<=Math.floor((center+spread)/spacing);i++){
-        const stage=indoors?0:level,key=[base,stage,layer,i].join('/');
+        const stage=indoors?0:level,key=[indoors,base,stage,layer,i].join('/');
         if(!sectorCache.has(key)){
           if(sectorCache.size>120)sectorCache.delete(sectorCache.keys().next().value);
-          sectorCache.set(key,buildStatic(()=>geometry.cityBlock(i,layer,stage,base,spacing)));
+          sectorCache.set(key,buildStatic(()=>indoors?geometry.cityBlock(i,layer,stage,base,spacing):geometry.horizon(i,stage,base,spacing)));
         }
-        visible.push({data:sectorCache.get(key)});
+        visible.push({data:sectorCache.get(key),depth:z});
       }
     }
     if(!indoors){
       const road=streetRoute.roadY;
+      const rearCenter=camera[0]-.13*232,rearSpread=camera[2]*.53*(1+232/610)+96;
+      for(let i=Math.floor((rearCenter-rearSpread)/184);i<=Math.floor((rearCenter+rearSpread)/184);i++){
+        const key=['rear',level,road,i].join('/');
+        if(!sectorCache.has(key))sectorCache.set(key,buildStatic(()=>geometry.rearBay(i,level,road)));
+        visible.push({data:sectorCache.get(key),depth:-232});
+      }
       const firstLot=Math.floor((camera[0]-camera[2]*.65-142)/142),lastLot=Math.ceil((camera[0]+camera[2]*.65)/142);
       for(let i=firstLot;i<=lastLot;i++){
         const key=['backstreet',level,road,i].join('/');
@@ -727,17 +760,27 @@ const NeonCity = (() => {
       if(key!==loftKey){loftData=buildStatic(()=>geometry.loft(roomW,roomH));loftKey=key}
       visible.push({data:loftData,near:true});
     }else visible.push(...chunks.filter(({r})=>r.x+r.w>cam-50&&r.x<cam+W+50&&r.y>camY-36&&r.y<camY+H+97));
+    if(!indoors){
+      const perspective=1-62/610;
+      for(const bay of foregroundBays){
+        // Frame the edges. Fade a whole prop as it approaches the cat or a combat cue.
+        const dx=(bay.x-camera[0]-.13*62)/perspective;
+        const dy=(bay.y-25-camera[1]+.23*62)/perspective;
+        if(Math.abs(dx)>camera[2]*.51+32||Math.abs(dy)>camera[3]*.51+35)continue;
+        const rim=Math.max((Math.abs(dx)/camera[2]-.28)/.15,(Math.abs(dy)/camera[3]-.26)/.16);
+        let opacity=Math.max(0,Math.min(1,rim));
+        const clearance=(x,y,w,h)=>Math.max((Math.abs(camera[0]+dx-x)-w)/18,(Math.abs(camera[1]+dy-y)-h)/12);
+        opacity=Math.min(opacity,clearance(player.x,player.y-10,31,38));
+        for(const e of enemies)if(opacity>0&&e.hp>0){
+          opacity=Math.min(opacity,clearance(e.x,e.y,e.boss?55:31,e.boss?50:38));
+        }
+        if(guardian&&['warn','attack'].includes(guardian.mode)&&guardian.hp>0&&Math.abs(player.x-guardian.x)<210)opacity=0;
+        if(opacity>.015)visible.push({data:bay.data,foreground:true,opacity});
+      }
+    }
     target=batch();felineVisible=false;
     if(indoors)homeFurniture(roomW,roomH);
-    else{
-      const depth=-224,parallax=1-depth/610;
-      const dx=(camera[0]/Math.max(1,worldWidth())-.5)*vw*.18;
-      const dy=(camera[1]/Math.max(224,base)-.5)*vh*.16;
-      box(camera[0]+depth*.13-dx,camera[1]-depth*.23-dy,depth,
-        vw*parallax*1.25,vh*parallax*1.23,1,'#697881',12,0,0,0,0,level);
-      visible.unshift({data:target});target=batch();
-      liveObjects(t);
-    }
+    else liveObjects(t);
     return {indoors,t,camera,visible,front:target,roomW,roomH};
   }
 
@@ -777,7 +820,7 @@ const NeonCity = (() => {
       img.onload=()=>{if(gl.isContextLost())return;gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,tex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,img);gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)};
       img.src=source;return tex;
     }
-    const materials=loadAtlas(canvas3d.dataset.materials),alley=loadAtlas(canvas3d.dataset.alley),shops=loadAtlas(canvas3d.dataset.shops),loftAtlas=loadAtlas(canvas3d.dataset.loft),regionAtlas=loadAtlas(canvas3d.dataset.regions);
+    const materials=loadAtlas(canvas3d.dataset.materials),alley=loadAtlas(canvas3d.dataset.alley),loftAtlas=loadAtlas(canvas3d.dataset.loft);
     const atlas=document.createElement('canvas');atlas.width=128;atlas.height=2048;
     const ink=atlas.getContext('2d');ink.fillStyle='#060908';ink.fillRect(0,0,128,2048);ink.textAlign='center';ink.fillStyle='white';
     themes.flatMap(t=>t.slice(3)).forEach((str,i)=>{
@@ -825,11 +868,20 @@ const NeonCity = (() => {
       const {indoors,t,camera,visible,front,roomW,roomH}=sceneFor(cw,ch);
       for(const name of names){
         const m=meshes[name],count=visible.reduce((v,o)=>v+o.data[name].length,front[name].length);
-        m.instances=count/20;if(!count)continue;if(m.pack.length<count)m.pack=new Float32Array(Math.ceil(count/2048)*2048);
+        m.instances=0;m.foregroundCount=0;if(!count)continue;if(m.pack.length<count)m.pack=new Float32Array(Math.ceil(count/2048)*2048);
         m.pack.set(front[name],0);let pos=front[name].length;
         for(const o of visible)if(o.r||o.near){m.pack.set(o.data[name],pos);pos+=o.data[name].length}
         m.shadowInstances=pos/20;
-        for(const o of visible)if(!o.r&&!o.near){m.pack.set(o.data[name],pos);pos+=o.data[name].length}
+        for(const o of visible)if(!o.r&&!o.near&&!o.foreground){
+          m.pack.set(o.data[name],pos);pos+=o.data[name].length;
+        }
+        m.instances=pos/20;m.foregroundOffset=pos;
+        for(const o of visible)if(o.foreground){
+          const rows=o.data[name];m.pack.set(rows,pos);
+          for(let i=pos+18;i<pos+rows.length;i+=20)m.pack[i]=1+o.opacity;
+          pos+=rows.length;
+        }
+        m.foregroundCount=pos-m.foregroundOffset;
         gl.bindVertexArray(m.vao);gl.bindBuffer(gl.ARRAY_BUFFER,m.inst);gl.bufferData(gl.ARRAY_BUFFER,m.pack.subarray(0,count),gl.DYNAMIC_DRAW);
 
       }
@@ -841,7 +893,7 @@ const NeonCity = (() => {
       gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.viewport(0,0,w,h);gl.clear(gl.DEPTH_BUFFER_BIT);gl.disable(gl.DEPTH_TEST);
       gl.useProgram(back.id);gl.bindVertexArray(null);gl.uniform1f(back.u.climate,indoors?0:level);gl.uniform3fv(back.u.accent,rgb(t[0]));gl.drawArrays(gl.TRIANGLES,0,3);
       gl.enable(gl.DEPTH_TEST);gl.useProgram(surface.id);gl.uniform1i(surface.u.economical,!indoors&&(softwareGpu||renderScale<.66)?1:0);gl.uniform4fv(surface.u.camera,camera);gl.uniform4fv(surface.u.shadowView,shadowView);bind(3,shadeDepth);gl.uniform1i(surface.u.shadeDepth,3);gl.uniform1f(surface.u.tick,clock);
-      gl.uniform3fv(surface.u.accent,rgb(t[0]));gl.uniform3fv(surface.u.secondary,rgb(t[1]));bind(1,label);gl.uniform1i(surface.u.labels,1);bind(2,materials);gl.uniform1i(surface.u.materials,2);bind(4,alley);gl.uniform1i(surface.u.alleyMats,4);bind(5,shops);gl.uniform1i(surface.u.shops,5);
+      gl.uniform3fv(surface.u.accent,rgb(t[0]));gl.uniform3fv(surface.u.secondary,rgb(t[1]));bind(1,label);gl.uniform1i(surface.u.labels,1);bind(2,materials);gl.uniform1i(surface.u.materials,2);bind(4,alley);gl.uniform1i(surface.u.alleyMats,4);
       const closest=visible.filter(o=>o.r&&o.r.w>70).sort((a,b)=>Math.hypot(a.r.x+a.r.w*.5-camera[0],a.r.y-camera[1])-Math.hypot(b.r.x+b.r.w*.5-camera[0],b.r.y-camera[1]));
       lamps.fill(0);
       closest.slice(0,5).forEach(({r},i)=>{
@@ -856,9 +908,19 @@ const NeonCity = (() => {
         lamps.set([roomW*.525-Math.min(76,roomW*.294)/2-8,73,-46,1.5],8);lamps.set([roomW*.52,35,-48,.62],12);
       }
       const subject=indoors?houseCat:player;
-      bind(8,regionAtlas);gl.uniform1i(surface.u.regionAtlas,8);bind(7,loftAtlas);gl.uniform1i(surface.u.loftAtlas,7);gl.uniform1i(surface.u.indoors,indoors?1:0);gl.uniform4fv(surface.u.subject,[subject.x,subject.y,subject.z||0,0]);lamps.set([subject.x+7,subject.y-24,20,indoors?.7:.98],20);gl.uniform4fv(surface.u.lights,lamps);
+      bind(7,loftAtlas);gl.uniform1i(surface.u.loftAtlas,7);gl.uniform1i(surface.u.indoors,indoors?1:0);gl.uniform4fv(surface.u.subject,[subject.x,subject.y,subject.z||0,0]);lamps.set([subject.x+7,subject.y-24,20,indoors?.7:.98],20);gl.uniform4fv(surface.u.lights,lamps);
       for(const m of Object.values(meshes))if(m.instances){gl.bindVertexArray(m.vao);gl.drawArraysInstanced(gl.TRIANGLES,0,m.count,m.instances)}
       if(felineVisible)drawCat(camera,indoors,shadowView);
+      if(!indoors){
+        gl.useProgram(surface.id);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+        gl.depthMask(false);
+        for(const m of Object.values(meshes))if(m.foregroundCount){
+          gl.bindVertexArray(m.vao);gl.bindBuffer(gl.ARRAY_BUFFER,m.inst);
+          gl.bufferSubData(gl.ARRAY_BUFFER,0,m.pack.subarray(m.foregroundOffset,m.foregroundOffset+m.foregroundCount));
+          gl.drawArraysInstanced(gl.TRIANGLES,0,m.count,m.foregroundCount/20);
+        }
+        gl.depthMask(true);gl.disable(gl.BLEND);
+      }
       gl.bindVertexArray(null);gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.disable(gl.DEPTH_TEST);gl.useProgram(post.id);
       bind(0,rt);gl.uniform1i(post.u.frame,0);gl.uniform1f(post.u.time,clock);gl.uniform1f(post.u.weather,indoors?0:[.9,.25,.12,1.,.5,.2,0.,.45][level]);gl.uniform1f(post.u.climate,indoors?-1:level);gl.uniform2f(post.u.resolution,w,h);gl.drawArrays(gl.TRIANGLES,0,3);
       if(!indoors&&rogue)paintSurvey();

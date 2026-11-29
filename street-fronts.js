@@ -89,7 +89,6 @@ function streetTop(x,y,half=streetBodyHalf){
 }
 function buildStreetFronts({box,ball,part,beam,sign}){
   const iron='#394a48',zinc='#92998a',umber='#8c6246',mint='#9cdbbb',amber='#ffc483';
-  const facadeTiles=[[0,3],[0,2],[1,1],[2,2],[0,3],[2,0],[2,1],[0,2]];
   function slab(x,y,z,w,h,d,color,tile){box(x,y,z,w,h,d,color,4,0,0,0,0,tile)}
   function cable(a,b,sag,color,r=.37){
     let prev=a;
@@ -182,7 +181,6 @@ function buildStreetFronts({box,ball,part,beam,sign}){
     // The upper rear wall meets the next storey. Narrow reveals between
     // neighbouring buildings show the distant city and its separate skyline.
 
-    const tile=facadeTiles[stage][k%2];
     const brick=stage===5||stage===4,colour=darkLane?'#829785':'#b1a28b';
     slab(faceX,y-33,rear-5,faceW,87,11,colour,brick?1:5);
     if(openBay)passage(x+faceW,y,w-faceW,rear,r.streetLevel);
@@ -199,12 +197,18 @@ function buildStreetFronts({box,ball,part,beam,sign}){
       for(let k=0;k<6;k++)box(mid-9+k*3.5,unit.y+5,4.2,1.1,6,.5,iron);
       for(const dx of [-10,10])beam(mid+dx,unit.y+10,1,mid+dx,unit.y+18,rear+1,.85,zinc);
     }
-    // Atlas supplies the worn paint, small printed notices and shelf contents;
-    // the reveals, canopy, counter, side walls and equipment have their own depth.
+    // Shop stock and service shutters sit inside the opening behind the counter.
     if(!darkLane||stage===6){
       const hh=stage===6?39:44;
       box(cx,y-hh/2,rear+1.6,storefrontWidth+3,hh+2,4.1,iron);
-      box(cx,y-hh/2,rear+3.9,storefrontWidth,hh,.8,'#c1b5a3',8,0,0,0,0,tile);
+      for(const height of [11,22,33]){
+        box(cx,y-height,rear+6,storefrontWidth-4,1.4,5.4,umber);
+        for(let j=0;j<5;j++){
+          const xx=cx+storefrontWidth*(j-2)*.16,size=3+(k+j+height)%3;
+          box(xx,y-height-size*.5-.7,rear+5,4.8,size,3.3,
+            ['#a66c51','#c8b990','#789c8b'][(k+j+height)%3]);
+        }
+      }
       for(const d of [-1,1])slab(cx+d*(storefrontWidth*.5+1),y-hh/2,rear+4.7,2.1,hh,5.2,colour,stage===1?5:6);
       const top=awning?awning.y:y-hh-1.625;
       slab(cx,top+.925,awning?-14:rear+7,storefrontWidth+6,1.85,awning?37:13,'#8d8773',7);
